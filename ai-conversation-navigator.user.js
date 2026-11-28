@@ -19253,3 +19253,4 @@
     console.log('AI Conversation Navigator v' + ACN_VERSION + ' loaded for ' + platform.title +
         (isLeftChat ? ' (left-chat mode)' : '') + (useOrbital ? ' [orbital]' : ' [legacy]') + '.');
 })();
+// proof: tests on GitHub
