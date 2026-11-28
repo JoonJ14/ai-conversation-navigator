@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Conversation Navigator
 // @namespace    http://tampermonkey.net/
-// @version      12.19
+// @version      12.20
 // @description  Orbital navigation interface for AI chat platforms — Claude, ChatGPT, Grok, Gemini, Bolt, Lovable, Replit, V0, Base44, Emergent, Perplexity, and Firebase Studio
 // @match        https://claude.ai/*
 // @match        https://chatgpt.com/*
@@ -51,7 +51,7 @@
     // ============================================================
     // VERSION
     // ============================================================
-    var ACN_VERSION = '12.19';
+    var ACN_VERSION = '12.20';
 
     // ============================================================
     // i18n — internationalization string table
@@ -3167,7 +3167,7 @@
         return IX_UUID_RE.test(m[1]) ? m[1] : null;
     }
     function ixPplxPathId(pathname) {
-        var m = String(pathname || '').match(/^\/search\/([^\/?#]+)\/?$/);
+        var m = String(pathname || '').match(/^\/(?:search|session)\/([^\/?#]+)\/?$/);
         return (m && /^[A-Za-z0-9._-]{1,200}$/.test(m[1])) ? m[1] : null;
     }
 
