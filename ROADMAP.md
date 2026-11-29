@@ -1787,6 +1787,8 @@ All platform-specific data is consolidated into a single `PLATFORMS` registry. A
     page scan is enough). v12.19's Perplexity index adapter recognises `/search/<id>` only, and every mock, test and
     probe uses `/search/`. **Not to be fixed now:** the owner reserved it as the first end-to-end test of the finished
     pipeline (a live failure, the fix loop's diagnosis and fix PR, the CI, then a re-test in the failing live cells).
+    **Fixed in v12.20** (PR #108, merged 2026-11-28): the fix loop's PR, red then green in all 8 browsers in the live fix
+    check, then green in all 8 in the first regular session after the merge.
 17. **Experiment 1's jump findings — "found by an uncalibrated checker, not confirmed" (the owner, 2026-11-18).**
     ChatGPT: Navi refused ("That message is not currently rendered") in 5 of 8 browsers within 0.29-3.7 s (the
     question was in view in 3 of those 5; Navi Mac Safari's report found no question element, Navi Mac Firefox's had
