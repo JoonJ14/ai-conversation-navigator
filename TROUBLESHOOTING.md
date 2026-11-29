@@ -794,11 +794,11 @@ Stage B); a not-visited cell counts only as "not visited" (after Stage C).
 
 ---
 
-## OPEN (PROBABLE BUG, RESERVED) — Perplexity: no bookmark key on `/session/<id>` chats in all 8 browsers; v12.19's index adapter matches `/search/` only (found 2026-11-18)
+## RESOLVED (v12.20) — Perplexity: no bookmark key on `/session/<id>` chats in all 8 browsers; v12.19's index adapter matched `/search/` only (found 2026-11-18)
 
 **Phase:** DEC-065, Experiment 1, all three counted stages | **Severity:** Medium for users if Perplexity now serves
-chats at `/session/`: no bookmarks there, and the index adapter is off | **Status:** open; not to be fixed now — the
-owner reserved it as the first end-to-end test of the finished fix loop (2026-11-18)
+chats at `/session/`: no bookmarks there, and the index adapter is off | **Status:** fixed in v12.20 (PR #108, merged
+2026-11-28), the first fix carried end to end by the live test pipeline; reserved until then by the owner (2026-11-18)
 
 ### Symptom
 [Navi v12.19, checker 0.3.2, the owner's 3-question test chat at `www.perplexity.ai/session/<id>`; Navi Mac Safari,
@@ -824,6 +824,11 @@ Chrome and Firefox, Navi Windows Chrome, Edge and Firefox, Navi Linux Chromium a
   pipeline is built; this bug is kept to prove the loop end to end (failure → admin diagnosis → fix PR → live retest).
 - The receiver already accepts both paths (`/^\/(search|session)\/[^/?#]+$/`), so the checker visits the chat either
   way.
+
+### Fix (v12.20, PR #108)
+- `ixPplxPathId` accepts `/session/<id>` as well as `/search/<id>` (one regex), written by the lab's code fix loop.
+- [live, the lab's fix check, 2026-11-29] the bookmark check failed with v12.19 and passed with v12.20 in all 8 browsers;
+  [live, the first regular session after the merge] green in all 8 browsers, no new failure. See the CHANGELOG's 12.20 entry.
 
 ---
 

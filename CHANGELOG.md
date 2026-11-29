@@ -4,6 +4,42 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ---
 
+## [12.20 — Perplexity: Bookmarks and the Index on `/session/` Chats] — 2026-11-28
+
+**PR:** #108 (merged as `f03cb12`; head `20ac9d3`, written by the lab's code fix loop and reviewed before the merge) |
+**Change:** `ixPplxPathId` accepts `/session/<id>` as well as `/search/<id>`; `@version` and `ACN_VERSION` 12.20.
+
+### Problem
+- On a Perplexity chat at `perplexity.ai/session/<id>`, Navi's bookmark flag never got a message key, so no bookmark could
+  be made. Found live in all 8 browsers in Experiment 1 (2026-11-18/19) and again in the live test pipeline's first
+  automatic run (2026-11-28).
+
+### Root cause
+- v12.19's Perplexity index adapter (DEC-046) took the chat id only from `/search/<id>` (`ixPplxPathId`). On
+  `/session/<id>` it never started, Navi fell back to its DOM scan, and the DOM gives no stable message key for a
+  bookmark. Every mock, test and probe used `/search/`, so the CI could not see it.
+
+### Approach
+- One regex, `/^\/(?:search|session)\/([^\/?#]+)\/?$/`. `/search/X` and `/session/X` now share one index id and one
+  bookmark key, the canonical `https://www.perplexity.ai/search/<id>` (a store key, never an address Navi opens). Sets
+  filed under an older `/session/` key are merged into it by `_bmMergeSplitKeys`, in one `acnUpdateValue` write.
+
+### Verification
+- [live, the lab's fix check, 2026-11-29 02:57Z] The bookmark check failed with v12.19 and passed with v12.20 in all 8
+  browsers (Safari + Userscripts; Chrome, Firefox, Edge and Chromium + Tampermonkey), each load proven by its build's hash.
+- [live, the first regular session after the merge, 2026-11-29] 40 of 40 cells judged; the Perplexity bookmark check
+  green in all 8 browsers; no new failure.
+- [CI] `npm test` 560/560 on three engines and the 18 probes on `20ac9d3`; `ci-ok` green on the head.
+- [review] The owner's review pipeline on `20ac9d3` (Tier 1 Fable, Tier 2 Opus, Tier 3 Codex at xhigh: one WARN, the test
+  gap below, no defect) and two clean GitHub Codex answers.
+
+### Known, not fixed here
+- No test, mock or probe opens a `/session/` path, so a revert of the fix would stay green (the lab's backlog).
+- A thread saved at `/search/<slug>` and now served at `/session/<another id>` keeps its earlier bookmarks under the old
+  key: what Navi does with them is the owner's decision (the lab's backlog).
+
+---
+
 ## [The Live Test System, Phase A: the Owner's Spec, Stage 0, the Redesign, and Experiment 1 — 40 of 40 Live Page Loads Accepted (no userscript change)] — 2026-11-12 to 2026-11-19
 
 **Branch:** `ci/live-verification-layer` (public docs only: `6911977` … `c1b1062`, plus this docs pass; merged into `main`
