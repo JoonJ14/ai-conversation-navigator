@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ---
 
+## [12.21 — Grok: Questions Listed Again on the New Chat Markup] — 2026-12-01
+
+**Change:** Grok's `getUserMessages` and `getAIMessages` read the new markup first; `@version` and `ACN_VERSION` 12.21.
+
+### Problem
+- On grok.com, Navigate listed no questions on a 3-question chat, in all 6 browsers of the live test pipeline's session
+  of 2026-12-01. Navi's own scan on the live page counted 0 questions and 0 answers.
+
+### Root cause
+- Layer 1 (DOM). Grok replaced its chat markup: `div.message-bubble` no longer exists. Each question is now a
+  `[data-testid="user-message"]` article with its text in a `[data-bubble-text]` span beside an icon toolbar, and each
+  answer a `[data-testid="assistant-message"]` article. Every selector Navi had for Grok matched nothing (measured in
+  the pipeline's structure capture of the page, Chrome on macOS, 2026-11-30).
+
+### Approach
+- Questions: each `[data-testid="user-message"]` article, mapped to its `[data-bubble-text]` span (the article if it has
+  none), so the toolbar and the hidden "You" label never reach a question's text. Answers: each
+  `[data-testid="assistant-message"]` article, mapped to its `[data-response-markdown]` (the article if it has none).
+  The Feb 2026 `div.message-bubble` path stays as the fallback, unchanged. The Grok mock page now has the new markup.
+
+### Verification
+- [mock] The Grok mock lists its 3 questions in Chromium, Firefox and WebKit. Live acceptance: the lab's fix check.
+
+---
+
 ## [12.20 — Perplexity: Bookmarks and the Index on `/session/` Chats] — 2026-11-28
 
 **PR:** #108 (merged as `f03cb12`; head `20ac9d3`, written by the lab's code fix loop and reviewed before the merge) |

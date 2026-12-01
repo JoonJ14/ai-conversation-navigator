@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Conversation Navigator
 // @namespace    http://tampermonkey.net/
-// @version      12.20
+// @version      12.21
 // @description  Orbital navigation interface for AI chat platforms — Claude, ChatGPT, Grok, Gemini, Bolt, Lovable, Replit, V0, Base44, Emergent, Perplexity, and Firebase Studio
 // @match        https://claude.ai/*
 // @match        https://chatgpt.com/*
@@ -51,7 +51,7 @@
     // ============================================================
     // VERSION
     // ============================================================
-    var ACN_VERSION = '12.20';
+    var ACN_VERSION = '12.21';
 
     // ============================================================
     // i18n — internationalization string table
@@ -688,6 +688,15 @@
             retryDelays: [],
             textExtractor: null,
             getUserMessages: function () {
+                // Dec 2026 markup (v12.21): each question is an article with
+                // data-testid="user-message"; its text sits in [data-bubble-text], beside
+                // an icon toolbar and a hidden h2 label. div.message-bubble no longer exists.
+                var articles = document.querySelectorAll('[data-testid="user-message"]');
+                if (articles.length > 0) {
+                    return Array.from(articles).map(function (article) {
+                        return article.querySelector('[data-bubble-text]') || article;
+                    });
+                }
                 var allBubbles = document.querySelectorAll('div.message-bubble');
                 var messages = [];
                 if (allBubbles.length > 0) {
@@ -704,6 +713,14 @@
                 return messages;
             },
             getAIMessages: function () {
+                // Dec 2026 markup (v12.21): data-testid="assistant-message" articles, each
+                // read from its [data-response-markdown] so the hidden h2 label stays out.
+                var answers = document.querySelectorAll('[data-testid="assistant-message"]');
+                if (answers.length > 0) {
+                    return Array.from(answers).map(function (article) {
+                        return article.querySelector('[data-response-markdown]') || article;
+                    });
+                }
                 var allBubbles = document.querySelectorAll('div.message-bubble');
                 var messages = [];
                 if (allBubbles.length > 0) {
