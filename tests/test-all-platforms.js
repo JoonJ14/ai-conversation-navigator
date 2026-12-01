@@ -1387,25 +1387,35 @@ async function testPlatform(page, platform, scriptContent, screenshotOpts) {
             });
             let ok = false, detail = exp.err;
             if (!exp.err) {
-                const users = [], answers = [];
-                const re = /^## (User|Assistant) \([QA]#\d+\)\n\n([\s\S]*?)\n\n---$/gm;
+                const users = [], answers = [], order = [];
+                const re = /^## (User \(Q|Assistant \(A)#(\d+)\)\n\n([\s\S]*?)\n\n---$/gm;
                 let mm;
                 // Navi's OWN bookmark flag (U+2691, a div inside each message) is
                 // removed first: extractMarkdownContent does not skip data-acn-bookmark
                 // (a pre-existing export defect on every DOM-scan platform, recorded in
                 // the 12.21 CHANGELOG entry), and this check is about the SITE's chrome.
                 while ((mm = re.exec(exp.text)) !== null) {
-                    (mm[1] === 'User' ? users : answers).push(
-                        mm[2].replace(/⚑/g, '').replace(/\s+/g, ' ').trim());
+                    const isUser = mm[1] === 'User (Q';
+                    (isUser ? users : answers).push(
+                        mm[3].replace(/⚑/g, '').replace(/\s+/g, ' ').trim());
+                    // Q1 A1 Q2 A2 Q3: the role and number of every block, in file order.
+                    order.push((isUser ? 'Q' : 'A') + mm[2]);
                 }
+                const wantOrder = [];
+                for (let i = 0; i < ec.users.length; i++) {
+                    wantOrder.push('Q' + (i + 1));
+                    if (i < ec.answerStarts.length) wantOrder.push('A' + (i + 1));
+                }
+                const orderOk = order.join(' ') === wantOrder.join(' ');
                 const bad = ec.forbidden.filter(ch => exp.text.indexOf(ch) !== -1);
                 const usersOk = users.length === ec.users.length &&
                                 users.every((u, i) => u === ec.users[i]);
                 const answersOk = answers.length === ec.answerStarts.length &&
                                   answers.every((a, i) => a.indexOf(ec.answerStarts[i]) === 0);
-                ok = usersOk && answersOk && bad.length === 0;
-                detail = ok ? `${users.length} questions exact, ${answers.length} answers clean`
-                    : `users=${JSON.stringify(users)} answers=${JSON.stringify(answers.map(a => a.slice(0, 60)))} ` +
+                ok = usersOk && answersOk && orderOk && bad.length === 0;
+                detail = ok ? `${users.length} questions exact, ${answers.length} answers clean, order ${order.join(' ')}`
+                    : `order=${order.join(' ')} users=${JSON.stringify(users)} ` +
+                      `answers=${JSON.stringify(answers.map(a => a.slice(0, 60)))} ` +
                       `forbidden found=${JSON.stringify(bad)}`;
             }
             assert('EXPORT reads every message cleanly', ok, detail);
@@ -3128,6 +3138,8 @@ async function testPlatform(page, platform, scriptContent, screenshotOpts) {
             'SUMMARY regenerate recomputes (cache never serves the panel)');
         if (platform.degradedExportTest) mustHave.push(
             'EXPORT degrades visibly when the index cannot build');
+        if (platform.expectedFirstQuestion) mustHave.push('First question text is clean');
+        if (platform.exportClean) mustHave.push('EXPORT reads every message cleanly');
         for (const title of mustHave) {
             if (!results.tests.some(t => t.testName === title)) {
                 assert(`FIXTURE PRESENCE: ${title}`, false,

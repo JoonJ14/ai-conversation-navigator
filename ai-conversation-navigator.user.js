@@ -740,7 +740,11 @@
             // Uploaded images are hosted on assets.grok.com; object-cover class excludes profile pictures.
             // imageSelectorScope:'document' needed because Grok places uploaded images outside
             // div.message-bubble (they live in div#response-* / div#last-reply-container).
-            // That is the Feb 2026 markup; not re-measured on the Dec 2026 markup (v12.21).
+            // That is the Feb 2026 markup; not re-measured on the Dec 2026 markup (v12.21), where
+            // no class in the structure captures contains "object-cover" (they are generated), so
+            // this selector likely finds nothing there. Before re-pointing it: the answers are now
+            // articles directly under the transcript, so the gallery's "message or its parent
+            // contains the image" test would credit any image outside a question row to answer 1.
             imageSelector: 'img[src*="assets.grok.com"][class*="object-cover"]',
             imageSelectorScope: 'document',
         },
