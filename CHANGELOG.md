@@ -22,13 +22,20 @@ All notable changes to this project will be documented in this file. Each entry 
 ### Approach
 - Questions: each `[data-testid="user-message"]` article, the bubble, so the flag, the jump and its flash land on the
   bubble as before; its text is read from its `[data-bubble-text]` span (`textExtractor`), so the toolbar never reaches
-  it, and `textExclude: '[data-no-copy]'` keeps the hidden "You" / "Grok" label out wherever a whole article is read
-  (its class is generated, so the sr-only test cannot see it). Answers: each
-  `[data-testid="assistant-message"]` article, mapped to its `[data-response-markdown]` (the article if it has none).
-  The Feb 2026 `div.message-bubble` path stays as the fallback, unchanged. The Grok mock page now has the new markup.
+  it. Answers: each `[data-testid="assistant-message"]` article itself, the same node while it streams, so a flag is
+  never left behind on a node Navi stopped visiting. `textExclude: '[data-no-copy], [role="toolbar"]'` keeps the
+  hidden "You" / "Grok" label (its class is generated, so the sr-only test cannot see it) and the icon toolbars out
+  wherever a whole article is read: answers, the export, a question with no text span. The Feb 2026
+  `div.message-bubble` path stays as the fallback, unchanged.
+- The Grok mock page now has the new markup, with the hidden labels and glyph toolbars. Its test entry checks the first
+  question's exact text (10b) and, in a new opt-in check (10c, `exportClean`), every question and answer of the
+  DOM-scan export exactly, with no toolbar glyph anywhere.
 
 ### Verification
-- [mock] The Grok mock lists its 3 questions in Chromium, Firefox and WebKit. Live acceptance: the lab's fix check.
+- [mock] The Grok mock lists its 3 questions in Chromium, Firefox and WebKit, with clean text. Live acceptance: the
+  lab's fix check.
+- Not covered by any fixture since this change: the Feb 2026 `div.message-bubble` fallback (the mock has the new markup
+  only).
 
 ---
 

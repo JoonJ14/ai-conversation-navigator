@@ -1,5 +1,7 @@
 <!DOCTYPE html>
-<html><head><title>Grok Mock</title>
+<html><head><title>Grok Mock</title></head>
+<body class="mg-page">
+<!-- The test harness keeps only this body, so the styles live here. -->
 <style>
   body.mg-page { margin: 0; padding: 0; background: #000; color: #e7e9ea; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
   .mg-rail { position: fixed; top: 0; left: 0; width: 56px; height: 100vh; background: #16181c; border-right: 1px solid #2f3336; z-index: 10; }
@@ -15,8 +17,6 @@
   .mg-tool { background: none; border: none; color: #71767b; cursor: pointer; }
   .mg-input { position: fixed; bottom: 0; left: 56px; right: 0; border-top: 1px solid #2f3336; padding: 12px 16px; background: #000; color: #71767b; }
 </style>
-</head>
-<body class="mg-page">
 <!-- Grok (grok.com): the Dec 2026 markup (v12.21), modelled on a structure capture of a
      3-question chat. The live class names are hashed atomic CSS; Navi does not use them,
      so this mock styles itself with its own mg-* classes.
@@ -27,16 +27,20 @@
        C      the question article: role article, test id user-message, data-message-bubble
                 a visually hidden h2 with data-no-copy ("You"; "Grok" in an answer)
        D        the question's text: a span with data-bubble-text
-       E        the icon toolbar (edit, copy): test id user-message-actions
+       E        the icon toolbar (edit, copy): role toolbar, in a user-message-actions div
        F    the answer article: role article, test id assistant-message, data-message-bubble
        G      the answer's text: data-response-markdown, then data-streamdown-chat-markdown,
               then one data-markdown-row per block
+       H      the answer's icon toolbar: role toolbar, in a response-footer-actions div
+
+     The toolbar buttons carry glyphs on purpose: a read that lets them in shows them in
+     the question text (test 10b) or in the export (the exportClean check).
 
      Navi's Grok selectors (ai-conversation-navigator.user.js):
        questions  each user-message article; its text read from its data-bubble-text span
-                  (the platform's textExtractor), data-no-copy nodes left out (textExclude)
-       answers    each assistant-message article, mapped to its data-response-markdown
-                  (the article itself if it has none)
+                  (the platform's textExtractor)
+       answers    each assistant-message article
+       textExclude (data-no-copy, role toolbar) applies wherever a whole article is read
        then the Feb 2026 path: div.message-bubble
        with a user/human class or parent, or even index; then data-role user; then a
        class containing user-message. -->
@@ -54,10 +58,10 @@
       <div class="mg-q" data-message-bubble role="article" data-testid="user-message" aria-labelledby="q1">
         <h2 class="mg-hidden" data-no-copy>You</h2>
         <span id="q1" data-bubble-text>What are the latest developments in quantum computing?</span>
-        <div data-testid="user-message-actions">
+        <div data-testid="user-message-actions"><div aria-label="Message actions" role="toolbar">
           <button class="mg-tool" type="button" aria-label="Edit">&#9998;</button>
           <button class="mg-tool" type="button" aria-label="Copy">&#10697;</button>
-        </div>
+        </div></div>
       </div>
     </div>
 
@@ -71,6 +75,10 @@
           <div data-markdown-row><p>2. Google's Willow chip demonstrated error correction below the threshold needed for practical fault-tolerant quantum computing.</p></div>
         </div>
       </div>
+      <div class="mg-foot" data-testid="response-footer-actions"><div aria-label="Response actions" role="toolbar">
+        <button class="mg-tool" type="button" aria-label="Copy">&#10697;</button>
+        <button class="mg-tool" type="button" aria-label="Regenerate">&#10227;</button>
+      </div></div>
     </div>
 
     <!-- Question 2 -->
@@ -78,10 +86,10 @@
       <div class="mg-q" data-message-bubble role="article" data-testid="user-message" aria-labelledby="q2">
         <h2 class="mg-hidden" data-no-copy>You</h2>
         <span id="q2" data-bubble-text>How close are we to quantum supremacy in practical applications?</span>
-        <div data-testid="user-message-actions">
+        <div data-testid="user-message-actions"><div aria-label="Message actions" role="toolbar">
           <button class="mg-tool" type="button" aria-label="Edit">&#9998;</button>
           <button class="mg-tool" type="button" aria-label="Copy">&#10697;</button>
-        </div>
+        </div></div>
       </div>
     </div>
 
@@ -95,6 +103,10 @@
           <div data-markdown-row><p>Most experts estimate we are 5-10 years away from quantum computers solving commercially valuable problems faster than classical supercomputers.</p></div>
         </div>
       </div>
+      <div class="mg-foot" data-testid="response-footer-actions"><div aria-label="Response actions" role="toolbar">
+        <button class="mg-tool" type="button" aria-label="Copy">&#10697;</button>
+        <button class="mg-tool" type="button" aria-label="Regenerate">&#10227;</button>
+      </div></div>
     </div>
 
     <!-- Question 3 -->
@@ -102,10 +114,10 @@
       <div class="mg-q" data-message-bubble role="article" data-testid="user-message" aria-labelledby="q3">
         <h2 class="mg-hidden" data-no-copy>You</h2>
         <span id="q3" data-bubble-text>What programming languages are used for quantum computing?</span>
-        <div data-testid="user-message-actions">
+        <div data-testid="user-message-actions"><div aria-label="Message actions" role="toolbar">
           <button class="mg-tool" type="button" aria-label="Edit">&#9998;</button>
           <button class="mg-tool" type="button" aria-label="Copy">&#10697;</button>
-        </div>
+        </div></div>
       </div>
     </div>
 

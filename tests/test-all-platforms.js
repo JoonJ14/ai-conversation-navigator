@@ -600,6 +600,21 @@ const PLATFORMS = [
         expectedMessages: 3,
         expectedAccent: '#e53e3e',
         expectedMode: 'orbital',
+        // The Dec 2026 markup (v12.21): a hidden "You"/"Grok" label and a glyph toolbar
+        // inside each message; 10b and 10c fail if either reaches the text.
+        expectedFirstQuestion: "What are the latest developments in quantum computing?",
+        exportClean: {
+            users: [
+                "What are the latest developments in quantum computing?",
+                "How close are we to quantum supremacy in practical applications?",
+                "What programming languages are used for quantum computing?",
+            ],
+            answerStarts: [
+                "Recent breakthroughs in quantum computing include several notable developments:",
+                "While Google claimed quantum supremacy in 2019",
+            ],
+            forbidden: ['✎', '⧉', '⟳'],
+        },
     },
     {
         name: 'Gemini',
@@ -1023,7 +1038,7 @@ function buildTestPage(platform, scriptContent) {
     // Gated like gmShim: patching HTMLAnchorElement.prototype.click swallows the
     // click of ANY download-attributed anchor (downloadImage() builds one too), so
     // the 23 entries with no export fixtures get unpatched anchors (Tier 3).
-    const downloadShim = (platform.summaryExportTests || platform.degradedExportTest)
+    const downloadShim = (platform.summaryExportTests || platform.degradedExportTest || platform.exportClean)
         ? DOWNLOAD_SHIM : '';
 
     const mockCfg = platform.mockConfig
@@ -1328,6 +1343,67 @@ async function testPlatform(page, platform, scriptContent, screenshotOpts) {
                 firstText === platform.expectedFirstQuestion
                     ? `"${firstText}"`
                     : `Expected "${platform.expectedFirstQuestion}", got "${firstText}"`);
+        }
+
+        // ── TEST 10c: the DOM-scan export reads every message cleanly (opt-in) ──
+        // Test 10b reads one question through textExtractor; the export reads each
+        // WHOLE message element (extractMarkdownContent), the answers included, so a
+        // hidden label or a toolbar inside a message reaches it unless the platform's
+        // textExclude removes it. exportClean lists the exact questions, how each
+        // answer starts, and characters that must appear nowhere (the mock's toolbar
+        // glyphs). Exact equality, so a leak before, after or inside a message fails.
+        if (platform.exportClean) {
+            const ec = platform.exportClean;
+            const exp = await page.evaluate(async () => {
+                const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+                window.__acnTestDownloads = [];
+                if (!document.querySelector('[data-acn-open="true"] [data-acn-role="tool-export"]')) {
+                    const dot = document.querySelector('[data-acn-dot="tools"]');
+                    if (!dot) return { err: 'no tools dot' };
+                    dot.click();
+                    await sleep(350);
+                }
+                const btn = document.querySelector(
+                    '[data-acn-open="true"] [data-acn-role="tool-export"][data-acn-export="full"]');
+                if (!btn) return { err: 'tools panel did not open with a full-export control' };
+                btn.click();
+                let dl = null;
+                for (let t = 0; t < 30 && !dl; t++) {
+                    await sleep(100);
+                    if (window.__acnTestDownloads.length) dl = window.__acnTestDownloads[0];
+                }
+                if (!dl || !dl.blob) return { err: 'no download captured' };
+                return { text: await dl.blob.text() };
+            });
+            // Restore the panel state unconditionally, as E2 does.
+            await page.evaluate(async () => {
+                const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+                const close = document.querySelector('[data-acn-open="true"] [data-acn-role="panel-close"]');
+                if (close) { close.click(); await sleep(250); }
+                const nav = document.querySelector('[data-acn-role="nav-trigger"]');
+                if (nav && !document.querySelector('[data-acn-role="nav-panel"][data-acn-open="true"]')) {
+                    nav.click(); await sleep(350);
+                }
+            });
+            let ok = false, detail = exp.err;
+            if (!exp.err) {
+                const users = [], answers = [];
+                const re = /^## (User|Assistant) \([QA]#\d+\)\n\n([\s\S]*?)\n\n---$/gm;
+                let mm;
+                while ((mm = re.exec(exp.text)) !== null) {
+                    (mm[1] === 'User' ? users : answers).push(mm[2].replace(/\s+/g, ' ').trim());
+                }
+                const bad = ec.forbidden.filter(ch => exp.text.indexOf(ch) !== -1);
+                const usersOk = users.length === ec.users.length &&
+                                users.every((u, i) => u === ec.users[i]);
+                const answersOk = answers.length === ec.answerStarts.length &&
+                                  answers.every((a, i) => a.indexOf(ec.answerStarts[i]) === 0);
+                ok = usersOk && answersOk && bad.length === 0;
+                detail = ok ? `${users.length} questions exact, ${answers.length} answers clean`
+                    : `users=${JSON.stringify(users)} answers=${JSON.stringify(answers.map(a => a.slice(0, 60)))} ` +
+                      `forbidden found=${JSON.stringify(bad)}`;
+            }
+            assert('EXPORT reads every message cleanly', ok, detail);
         }
 
         // ── SCREENSHOT: Panel open with question list ──────────────────────

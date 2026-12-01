@@ -902,8 +902,8 @@ AI messages use `article[data-turn="assistant"]`, `data-message-author-role="ass
 
 **Inspected:** Feb 16, 2026 (live site); structure re-read from captures Nov 18–19 and Nov 30, 2026 (below)
 **Selector (v12.21):** questions `[data-testid="user-message"]`, text from its `[data-bubble-text]`; answers
-`[data-testid="assistant-message"]` → its `[data-response-markdown]`. Fallback: `div.message-bubble` filtered by class
-containing `user`/`human`, or parent class, or even index
+`[data-testid="assistant-message"]`; `textExclude` `[data-no-copy], [role="toolbar"]`. Fallback: `div.message-bubble`
+filtered by class containing `user`/`human`, or parent class, or even index
 
 ### December 2026: `div.message-bubble` is gone (the live test pipeline's structure capture, Chrome on macOS, Navi 12.20, the 3-question test chat, text replaced by filler, 2026-11-30)
 
@@ -912,7 +912,9 @@ containing `user`/`human`, or parent class, or even index
 - The test hooks of November are unchanged: `[data-testid="user-message"]` / `"assistant-message"` articles (3 / 3),
   `[data-user-message-row]`, `span[data-bubble-text]` in each question, `[data-response-markdown]` in each answer, the
   toolbar `[data-testid="user-message-actions"]` inside the question article, and a hidden `h2[data-no-copy]` label in
-  each article (its class is generated now, so `_isSrOnlyClassList` cannot see it).
+  each article (its class is generated now, so `_isSrOnlyClassList` cannot see it). A
+  `[data-testid="response-footer-actions"]` toolbar follows each answer's markdown (inside the answer article or beside
+  it: not read from the capture); both toolbars hold a `role="toolbar"` element (also in a Windows Chrome capture).
 - v12.21 reads those hooks first; the mock `grok.html` now has this markup.
 
 ### November 2026: Experiment 1's structure captures (measured live: 8 browser × OS pairs, free test accounts, Navi 12.19 installed, checker 0.3.2, one 3-question chat at `/c/<uuid>`, text replaced by filler, 2026-11-18/19)

@@ -686,16 +686,18 @@
             pathGuard: null,
             initGuards: [],
             retryDelays: [],
-            // Dec 2026 markup (v12.21): a question's text is its [data-bubble-text] span
-            // (null on the Feb 2026 markup: the whole bubble is read, as before).
+            // Dec 2026 markup (v12.21): a question's text is its [data-bubble-text] span.
+            // Null when an article has none, and on the Feb 2026 markup: then the whole
+            // message is read, less textExclude.
             textExtractor: function (msg) { return msg.querySelector('[data-bubble-text]'); },
-            // The hidden "You" / "Grok" label in each Dec 2026 article; its class is
-            // generated, so the sr-only test cannot see it.
-            textExclude: '[data-no-copy]',
+            // Dec 2026 markup: the hidden "You" / "Grok" label in each article (its class
+            // is generated, so the sr-only test cannot see it) and the icon toolbars.
+            // Applies wherever a whole message is read: answers, export, the fallback above.
+            textExclude: '[data-no-copy], [role="toolbar"]',
             getUserMessages: function () {
                 // Dec 2026 markup (v12.21): each question is an article with
                 // data-testid="user-message" (the bubble); its text sits in
-                // [data-bubble-text] (read by textExtractor below), beside an icon toolbar
+                // [data-bubble-text] (read by textExtractor above), beside an icon toolbar
                 // and a hidden h2 label. div.message-bubble no longer exists.
                 var articles = document.querySelectorAll('[data-testid="user-message"]');
                 if (articles.length > 0) return Array.from(articles);
@@ -715,14 +717,12 @@
                 return messages;
             },
             getAIMessages: function () {
-                // Dec 2026 markup (v12.21): data-testid="assistant-message" articles, each
-                // read from its [data-response-markdown] so the hidden h2 label stays out.
+                // Dec 2026 markup (v12.21): the data-testid="assistant-message" articles,
+                // always the article itself (the same node while an answer streams, so its
+                // flag is never left behind on a node Navi stopped visiting); textExclude
+                // keeps its hidden label and toolbar out of the text.
                 var answers = document.querySelectorAll('[data-testid="assistant-message"]');
-                if (answers.length > 0) {
-                    return Array.from(answers).map(function (article) {
-                        return article.querySelector('[data-response-markdown]') || article;
-                    });
-                }
+                if (answers.length > 0) return Array.from(answers);
                 var allBubbles = document.querySelectorAll('div.message-bubble');
                 var messages = [];
                 if (allBubbles.length > 0) {
