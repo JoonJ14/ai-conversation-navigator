@@ -901,7 +901,7 @@ AI messages use `article[data-turn="assistant"]`, `data-message-author-role="ass
 ## Grok
 
 **Inspected:** Feb 16, 2026 (live site); structure re-read from captures Nov 18–19 and Nov 30, 2026 (below)
-**Selector (v12.21):** questions `[data-testid="user-message"]` → its `[data-bubble-text]`; answers
+**Selector (v12.21):** questions `[data-testid="user-message"]`, text from its `[data-bubble-text]`; answers
 `[data-testid="assistant-message"]` → its `[data-response-markdown]`. Fallback: `div.message-bubble` filtered by class
 containing `user`/`human`, or parent class, or even index
 

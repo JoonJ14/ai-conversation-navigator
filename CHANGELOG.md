@@ -6,7 +6,8 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ## [12.21 — Grok: Questions Listed Again on the New Chat Markup] — 2026-12-01
 
-**Change:** Grok's `getUserMessages` and `getAIMessages` read the new markup first; `@version` and `ACN_VERSION` 12.21.
+**Change:** Grok's `getUserMessages` and `getAIMessages` read the new markup first, with a `textExtractor` and a
+`textExclude` for it; `@version` and `ACN_VERSION` 12.21.
 
 ### Problem
 - On grok.com, Navigate listed no questions on a 3-question chat, in all 6 browsers of the live test pipeline's session
@@ -19,8 +20,10 @@ All notable changes to this project will be documented in this file. Each entry 
   the pipeline's structure capture of the page, Chrome on macOS, 2026-11-30).
 
 ### Approach
-- Questions: each `[data-testid="user-message"]` article, mapped to its `[data-bubble-text]` span (the article if it has
-  none), so the toolbar and the hidden "You" label never reach a question's text. Answers: each
+- Questions: each `[data-testid="user-message"]` article, the bubble, so the flag, the jump and its flash land on the
+  bubble as before; its text is read from its `[data-bubble-text]` span (`textExtractor`), so the toolbar never reaches
+  it, and `textExclude: '[data-no-copy]'` keeps the hidden "You" / "Grok" label out wherever a whole article is read
+  (its class is generated, so the sr-only test cannot see it). Answers: each
   `[data-testid="assistant-message"]` article, mapped to its `[data-response-markdown]` (the article if it has none).
   The Feb 2026 `div.message-bubble` path stays as the fallback, unchanged. The Grok mock page now has the new markup.
 

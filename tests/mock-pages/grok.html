@@ -33,9 +33,11 @@
               then one data-markdown-row per block
 
      Navi's Grok selectors (ai-conversation-navigator.user.js):
-       questions  each user-message article, mapped to its data-bubble-text span
+       questions  each user-message article; its text read from its data-bubble-text span
+                  (the platform's textExtractor), data-no-copy nodes left out (textExclude)
        answers    each assistant-message article, mapped to its data-response-markdown
-       (each falls back to the article itself), then the Feb 2026 path: div.message-bubble
+                  (the article itself if it has none)
+       then the Feb 2026 path: div.message-bubble
        with a user/human class or parent, or even index; then data-role user; then a
        class containing user-message. -->
 
