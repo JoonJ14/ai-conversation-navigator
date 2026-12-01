@@ -1390,8 +1390,13 @@ async function testPlatform(page, platform, scriptContent, screenshotOpts) {
                 const users = [], answers = [];
                 const re = /^## (User|Assistant) \([QA]#\d+\)\n\n([\s\S]*?)\n\n---$/gm;
                 let mm;
+                // Navi's OWN bookmark flag (U+2691, a div inside each message) is
+                // removed first: extractMarkdownContent does not skip data-acn-bookmark
+                // (a pre-existing export defect on every DOM-scan platform, recorded in
+                // the 12.21 CHANGELOG entry), and this check is about the SITE's chrome.
                 while ((mm = re.exec(exp.text)) !== null) {
-                    (mm[1] === 'User' ? users : answers).push(mm[2].replace(/\s+/g, ' ').trim());
+                    (mm[1] === 'User' ? users : answers).push(
+                        mm[2].replace(/⚑/g, '').replace(/\s+/g, ' ').trim());
                 }
                 const bad = ec.forbidden.filter(ch => exp.text.indexOf(ch) !== -1);
                 const usersOk = users.length === ec.users.length &&

@@ -36,6 +36,9 @@ All notable changes to this project will be documented in this file. Each entry 
   lab's fix check.
 - Not covered by any fixture since this change: the Feb 2026 `div.message-bubble` fallback (the mock has the new markup
   only).
+- Found by the new check, not changed here: the DOM-scan export writes Navi's own bookmark flag glyph (U+2691) into
+  every exported message, on every platform that exports from the DOM, because `extractMarkdownContent` does not skip
+  `[data-acn-bookmark]` (the text readers do, `_isExcludedFromText`). Check 10c removes the glyph before comparing.
 
 ---
 
