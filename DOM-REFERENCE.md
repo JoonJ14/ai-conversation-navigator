@@ -901,7 +901,19 @@ AI messages use `article[data-turn="assistant"]`, `data-message-author-role="ass
 ## Grok
 
 **Inspected:** Feb 16, 2026 (live site); structure re-read from captures Nov 18–19, 2026 (below)
-**Selector:** `div.message-bubble` filtered by class containing `user`/`human`, or parent class, or even index
+**Selector (v12.21):** `[data-testid="user-message"]` (answers `[data-testid="assistant-message"]`); fallback
+`div.message-bubble` filtered by class containing `user`/`human`, or parent class, or even index
+
+### 2026-11-30: the `message-bubble` class is gone (live test pipeline's session, 3 browsers, Navi 12.20)
+
+- The structure capture of the 3-question test chat (macOS Chrome and Firefox, Windows Edge) has **no
+  `div.message-bubble`**: 0 matches, so the even-index rule below had nothing to work on and Navigate listed 0 of 3.
+- Still there: `data-testid="user-message"` / `"assistant-message"` with `role="article"` on the 3 + 3 bubbles, now
+  also `data-message-bubble`; `span[data-bubble-text]` with the question's text; `[data-user-message-row]`; the toolbar
+  `[data-testid="user-message-actions"]` inside the question bubble.
+- Each bubble's `h2` heading now carries **only generated classes** (no `sr-only`) and `data-no-copy`; v12.21 excludes
+  it from message text through `textExclude: 'h2[data-no-copy]'`.
+- `tests/mock-pages/grok.html` was rebuilt to this shape in v12.21 (with the generated "ai" class on the questions).
 
 ### November 2026: Experiment 1's structure captures (measured live: 8 browser × OS pairs, free test accounts, Navi 12.19 installed, checker 0.3.2, one 3-question chat at `/c/<uuid>`, text replaced by filler, 2026-11-18/19)
 
@@ -948,7 +960,7 @@ distinct `grok-xxxxxx` classes per page) and added stable test hooks. In all 8 (
   Windows Chrome and Edge; a hidden OneTrust preference centre everywhere. Generated names changed between two Linux
   loads 14 minutes apart (01:35 and 01:49 UTC: `grok-tfe5ea grok-1s8eo23` → `grok-yzexft grok-wctvdu` on the rows), a
   deploy by the look of it; `grok-1naib08` survived it. Do not select on generated names.
-- **Where the CI's mock diverges:** `grok.html` is the February page: a `user` class on its question bubbles (lines
+- **Where the CI's mock diverged (until v12.21, which rebuilt it):** `grok.html` was the February page: a `user` class on its question bubbles (lines
   76, 133, 178; its own comment says the live site has none), so `npm test` exercises the class branch the live page
   never takes; no "ai" in any class; no `data-testid`; no textarea; the path `/chat/test` (live `/c/<uuid>`). No
   windowed mock or probe exists for Grok. **A green `npm test` shows nothing about the live Grok branches.**

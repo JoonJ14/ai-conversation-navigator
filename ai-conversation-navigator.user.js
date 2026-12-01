@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Conversation Navigator
 // @namespace    http://tampermonkey.net/
-// @version      12.20
+// @version      12.21
 // @description  Orbital navigation interface for AI chat platforms — Claude, ChatGPT, Grok, Gemini, Bolt, Lovable, Replit, V0, Base44, Emergent, Perplexity, and Firebase Studio
 // @match        https://claude.ai/*
 // @match        https://chatgpt.com/*
@@ -51,7 +51,7 @@
     // ============================================================
     // VERSION
     // ============================================================
-    var ACN_VERSION = '12.20';
+    var ACN_VERSION = '12.21';
 
     // ============================================================
     // i18n — internationalization string table
@@ -687,7 +687,16 @@
             initGuards: [],
             retryDelays: [],
             textExtractor: null,
+            // Each bubble holds an h2 heading Grok marks data-no-copy (its "who said it"
+            // label, 1 per bubble, generated class names, so no sr-only class to catch
+            // it). Never part of a message's text (_cleanText, extractMarkdownContent).
+            textExclude: 'h2[data-no-copy]',
             getUserMessages: function () {
+                // Nov 2026 (structure captures, 3 browsers): the bubbles carry
+                // data-testid="user-message" / "assistant-message" and the
+                // div.message-bubble class is gone, so the chain below found 0.
+                var tagged = document.querySelectorAll('[data-testid="user-message"]');
+                if (tagged.length > 0) return tagged;
                 var allBubbles = document.querySelectorAll('div.message-bubble');
                 var messages = [];
                 if (allBubbles.length > 0) {
@@ -704,6 +713,8 @@
                 return messages;
             },
             getAIMessages: function () {
+                var tagged = document.querySelectorAll('[data-testid="assistant-message"]');
+                if (tagged.length > 0) return Array.from(tagged);
                 var allBubbles = document.querySelectorAll('div.message-bubble');
                 var messages = [];
                 if (allBubbles.length > 0) {

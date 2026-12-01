@@ -4,6 +4,40 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ---
 
+## [12.21 — Grok: Navigate Lists the Questions Again] — 2026-11-30
+
+**Change:** Grok's `getUserMessages` / `getAIMessages` read `[data-testid="user-message"]` /
+`[data-testid="assistant-message"]` first; `textExclude: 'h2[data-no-copy]'`; the Grok mock page rebuilt to the
+November 2026 shape; `@version` and `ACN_VERSION` 12.21.
+
+### Problem
+- On Grok, Navigate listed 0 questions in all three browsers of the live test pipeline's session of 2026-11-30
+  (macOS Chrome and Firefox, Windows Edge; Navi 12.20).
+
+### Root cause
+- Layer 1. Grok's bubbles no longer carry the `message-bubble` class. Since the November rebuild, v12.19/12.20 found
+  Grok's questions only through the `div.message-bubble` even-index rule (DOM-REFERENCE, Grok); with the class gone every
+  link of the chain matches 0. The bubbles are tagged `data-testid="user-message"` / `"assistant-message"` instead
+  (`role="article"`, `data-message-bubble`), and each holds an `h2[data-no-copy]` heading with generated class names, so
+  Navi's sr-only rule cannot see it.
+
+### Approach
+- The test ids go first; the old chain stays as the fallback. The answer side no longer meets the generated class
+  containing "ai" that the old class test took for an answer. The heading is kept out of a message's text by the
+  platform's `textExclude` (the v12.17 mechanism), so a question does not start with Grok's label.
+
+### Verification
+- [CI on captures] the lab's copy of the failing chat: Navigate red with 12.20, green with 12.21.
+- [mock] `npm test` and the probes on three engines, through the lab's broker.
+- [live] the owner's fix check, pending at the time of writing.
+
+### Known, not fixed here
+- The Grok test does not assert the first question's text, so a heading leak would stay green in `npm test`.
+- `findChatInput`'s first Grok selector, `textarea`, still matches a hidden textarea under `body` first
+  (DOM-REFERENCE, Grok).
+
+---
+
 ## [12.20 — Perplexity: Bookmarks and the Index on `/session/` Chats] — 2026-11-28
 
 **PR:** #108 (merged as `f03cb12`; head `20ac9d3`, written by the lab's code fix loop and reviewed before the merge) |
