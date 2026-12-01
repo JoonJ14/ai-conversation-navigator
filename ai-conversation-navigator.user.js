@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Conversation Navigator
 // @namespace    http://tampermonkey.net/
-// @version      12.20
+// @version      12.21
 // @description  Orbital navigation interface for AI chat platforms — Claude, ChatGPT, Grok, Gemini, Bolt, Lovable, Replit, V0, Base44, Emergent, Perplexity, and Firebase Studio
 // @match        https://claude.ai/*
 // @match        https://chatgpt.com/*
@@ -51,7 +51,7 @@
     // ============================================================
     // VERSION
     // ============================================================
-    var ACN_VERSION = '12.20';
+    var ACN_VERSION = '12.21';
 
     // ============================================================
     // i18n — internationalization string table
@@ -686,8 +686,21 @@
             pathGuard: null,
             initGuards: [],
             retryDelays: [],
-            textExtractor: null,
+            // Dec 2026 markup (v12.21): a question's text is its [data-bubble-text] span.
+            // Null when an article has none, and on the Feb 2026 markup: then the whole
+            // message is read, less textExclude.
+            textExtractor: function (msg) { return msg.querySelector('[data-bubble-text]'); },
+            // Dec 2026 markup: the hidden "You" / "Grok" label in each article (its class
+            // is generated, so the sr-only test cannot see it) and the icon toolbars.
+            // Applies wherever a whole message is read: answers, export, the fallback above.
+            textExclude: '[data-no-copy], [role="toolbar"]',
             getUserMessages: function () {
+                // Dec 2026 markup (v12.21): each question is an article with
+                // data-testid="user-message" (the bubble); its text sits in
+                // [data-bubble-text] (read by textExtractor above), beside an icon toolbar
+                // and a hidden h2 label. div.message-bubble no longer exists.
+                var articles = document.querySelectorAll('[data-testid="user-message"]');
+                if (articles.length > 0) return Array.from(articles);
                 var allBubbles = document.querySelectorAll('div.message-bubble');
                 var messages = [];
                 if (allBubbles.length > 0) {
@@ -704,6 +717,12 @@
                 return messages;
             },
             getAIMessages: function () {
+                // Dec 2026 markup (v12.21): the data-testid="assistant-message" articles,
+                // always the article itself (the same node while an answer streams, so its
+                // flag is never left behind on a node Navi stopped visiting); textExclude
+                // keeps its hidden label and toolbar out of the text.
+                var answers = document.querySelectorAll('[data-testid="assistant-message"]');
+                if (answers.length > 0) return Array.from(answers);
                 var allBubbles = document.querySelectorAll('div.message-bubble');
                 var messages = [];
                 if (allBubbles.length > 0) {
@@ -721,6 +740,11 @@
             // Uploaded images are hosted on assets.grok.com; object-cover class excludes profile pictures.
             // imageSelectorScope:'document' needed because Grok places uploaded images outside
             // div.message-bubble (they live in div#response-* / div#last-reply-container).
+            // That is the Feb 2026 markup; not re-measured on the Dec 2026 markup (v12.21), where
+            // no class in the structure captures contains "object-cover" (they are generated), so
+            // this selector likely finds nothing there. Before re-pointing it: the answers are now
+            // articles directly under the transcript, so the gallery's "message or its parent
+            // contains the image" test would credit any image outside a question row to answer 1.
             imageSelector: 'img[src*="assets.grok.com"][class*="object-cover"]',
             imageSelectorScope: 'document',
         },

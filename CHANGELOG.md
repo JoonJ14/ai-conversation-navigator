@@ -4,6 +4,48 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ---
 
+## [12.21 — Grok: Questions Listed Again on the New Chat Markup] — 2026-12-01
+
+**Change:** Grok's `getUserMessages` and `getAIMessages` read the new markup first, with a `textExtractor` and a
+`textExclude` for it; `@version` and `ACN_VERSION` 12.21.
+
+### Problem
+- On grok.com, Navigate listed no questions on a 3-question chat, in all 6 browsers of the live test pipeline's session
+  of 2026-12-01. Navi's own scan on the live page counted 0 questions and 0 answers.
+
+### Root cause
+- Layer 1 (DOM). Grok replaced its chat markup: `div.message-bubble` no longer exists. Each question is now a
+  `[data-testid="user-message"]` article with its text in a `[data-bubble-text]` span beside an icon toolbar, and each
+  answer a `[data-testid="assistant-message"]` article. Every selector Navi had for Grok matched nothing (measured in
+  the pipeline's structure capture of the page, Chrome on macOS, 2026-11-30).
+
+### Approach
+- Questions: each `[data-testid="user-message"]` article, the bubble, so the flag, the jump and its flash land on the
+  bubble as before; its text is read from its `[data-bubble-text]` span (`textExtractor`), so the toolbar never reaches
+  it. Answers: each `[data-testid="assistant-message"]` article itself, the same node while it streams, so a flag is
+  never left behind on a node Navi stopped visiting. `textExclude: '[data-no-copy], [role="toolbar"]'` keeps the
+  hidden "You" / "Grok" label (its class is generated, so the sr-only test cannot see it) and the icon toolbars out
+  wherever a whole article is read: answers, the export, a question with no text span. The Feb 2026
+  `div.message-bubble` path stays as the fallback, unchanged.
+- The Grok mock page now has the new markup, with the hidden labels and glyph toolbars. Its test entry checks the first
+  question's exact text (10b) and, in a new opt-in check (10c, `exportClean`), every question and answer of the
+  DOM-scan export exactly, with no toolbar glyph anywhere.
+
+### Verification
+- [mock] The Grok mock lists its 3 questions in Chromium, Firefox and WebKit, with clean text. Live acceptance: the
+  lab's fix check.
+- Not covered by any fixture since this change: the Feb 2026 `div.message-bubble` fallback (the mock has the new markup
+  only).
+- Not changed here, recorded at the selector: Grok's image selector needs a class containing `object-cover`, and no
+  class in the Dec 2026 captures does (they are generated), so the image gallery likely finds no Grok images. Re-pointing
+  it needs the gallery's "message or its parent" test reworked first: the answers are now articles directly under the
+  transcript, whose parent contains every message.
+- Found by the new check, not changed here: the DOM-scan export writes Navi's own bookmark flag glyph (U+2691) into
+  every exported message, on every platform that exports from the DOM, because `extractMarkdownContent` does not skip
+  `[data-acn-bookmark]` (the text readers do, `_isExcludedFromText`). Check 10c removes the glyph before comparing.
+
+---
+
 ## [12.20 — Perplexity: Bookmarks and the Index on `/session/` Chats] — 2026-11-28
 
 **PR:** #108 (merged as `f03cb12`; head `20ac9d3`, written by the lab's code fix loop and reviewed before the merge) |
