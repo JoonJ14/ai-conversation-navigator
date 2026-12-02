@@ -43,6 +43,8 @@ Run on **Safari + Userscripts**, **Chrome + Tampermonkey** and **Firefox + Tampe
 | Perplexity | `de5dd7ce` — the 12-question thread (Q11 and Q12 have 6 image attachments) | v12.15, v12.17, v12.18 |
 | Gemini | `96b519c1…` — 32 questions (loads 10 at a time from the top) | v12.16, v12.17, v12.18, v12.19 |
 | Gemini | any chat under 10 questions | v12.16 |
+| Perplexity | any chat at a `perplexity.ai/session/<id>` address (a longer one too, for step 39, if you have one) | v12.20 |
+| Grok | any chat with 3 or more questions (one with an uploaded image, for step 44, if you have one) | v12.21 |
 
 ---
 
@@ -266,6 +268,45 @@ it "n/a".
     **"Loading… N of ?"** while it loads, the list reaches the chat's full count, the note and the button go, and the
     view comes back to the question you were on. During a load, a second click stops it and brings the view back; a
     scroll of your own stops it where you are.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+
+---
+
+## v12.20 (PR #108): Perplexity bookmarks and the index on `/session/` chats
+
+Added after the merge (2026-12-02): the PR, written by the lab's code fix loop, posted no steps. Chat: any Perplexity chat
+at a `perplexity.ai/session/<id>` address. Confirm `data-acn-version` reads **12.20** or later first.
+
+38. **Perplexity, a bookmark on a `/session/` chat:** in Navigate, flag the first question. Reload: the bookmark is still
+    in the Bookmarks panel. Then delete it.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+39. **Perplexity, the full list on a `/session/` chat** (one long enough that not every question is on screen, if you
+    have one; else "n/a"): reload at the bottom and open Navigate. It lists every question, not only the ones on screen.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+
+---
+
+## v12.21 (PR #111): Grok's questions on its new chat markup
+
+Added after the merge (2026-12-02): the PR, written by the lab's code fix loop, posted no steps. Chat: any Grok chat with
+3 or more questions. Confirm `data-acn-version` reads **12.21** first. Two known findings, not fixed in v12.21 (ROADMAP
+item 22), are steps 41 and 44: report what you see.
+
+40. **Grok, the question list:** open Navigate. It lists every question, in order, each with its own text: no "You"
+    label and no toolbar glyphs in the rows.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+41. **Grok, a jump from the bottom:** scroll to the bottom and click Q1 in Navigate. The view lands on Q1 and the
+    question flashes. (The live test pipeline's Jump check, uncalibrated, failed here in 6 of 8 browsers on
+    2026-12-01.)
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+42. **Grok, a bookmark:** flag a question, reload: the bookmark is still in the Bookmarks panel. Then delete it.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+43. **Grok, Export → Full Conversation:** the file holds every question and answer, in order, without the hidden
+    "You" / "Grok" labels or toolbar glyphs. (Known: Navi's own flag glyph ⚑ may appear in exported messages on every
+    site that exports from the page; note it if you see it.)
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+44. **Grok, the image gallery** (a Grok chat with an uploaded image, if you have one; else "n/a"): open the gallery.
+    v12.21 is expected to find no Grok image on the new markup; report what it shows.
     Safari [ ]  Chrome [ ]  Firefox [ ]
 
 ---
