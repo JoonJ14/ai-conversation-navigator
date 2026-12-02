@@ -1317,7 +1317,13 @@ review record. Updated 2026-12-02:
 - **v12.21 (PR #111, merged 2026-12-01 as `597385d` before acceptance, a waiver by design, DEC-062; Grok's questions
   on its new chat markup).** Owner acceptance on Safari + Userscripts, Chrome + Tampermonkey and Firefox +
   Tampermonkey: **owed**, in the consolidated pass (`docs/acceptance-checklist.md`, steps 40-44), nothing reported.
-  Safari smoke check: owed.
+  **Safari smoke check: run by the owner 2026-12-02** (Safari + Userscripts, v12.21 installed by the owner that day),
+  as reported:
+  1. The question list: Navigate shows all questions, not only the ones on screen ("it's been doing that").
+  2. A bookmark survives a reload: one question bookmarked, the page reloaded, the bookmark still there (the site not
+     named; deleting it afterwards not reported).
+  3. The meter shows a percentage. On a Claude Fable 5.2 chat it estimates against 200K, not Fable 5.2's 1M: the
+     model table predates Fable 5.2 (fixed in v12.22).
   - **The live test pipeline's results, not acceptance** (the lab's VMs, the owner's test account, the checker's four
     checks): its live fix check (2026-12-01 10:14-11:02Z) found Navigate failing with v12.20 and passing with v12.21 in
     the 6 failing browsers, and the full run 40 of 40 judged with no new failure; the first regular session after the
