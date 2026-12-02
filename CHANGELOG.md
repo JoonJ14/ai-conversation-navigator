@@ -19,18 +19,25 @@ All notable changes to this project will be documented in this file. Each entry 
   (`claude-fable-5-2 · 200K window`).
 - The help center's "Chatting with Claude" table (https://support.claude.com/en/articles/8606394, re-read 2026-12-02;
   the page says "Updated over 3 weeks ago") lists Claude Fable 5.2 at 1M tokens.
-- claude.ai stores the model as exactly `claude-fable-5-2`: 4 of the owner's 40 most recent conversations
-  (the conversation list's `model` field, read in the page realm, the owner's Chrome profile, 2026-12-02).
+- claude.ai stores the model as exactly `claude-fable-5-2`: in the conversation JSON the index reads (v12.19's own
+  meter stamped `data-acn-ctx-model="claude-fable-5-2"`, below), and in 4 of the owner's 40 most recent conversations
+  in the conversation list (page realm; both the owner's Chrome profile, 2026-12-02).
 
 ### Approach
 - One entry in each table, in the existing dateless-id form (a dated id still resolves, as before). The 2026-11-01
   decision to keep the per-model table (ROADMAP) stands; this only brings it up to the help center.
 - `probes/check-ctx-limit.js` gets a sixth conversation, F (`claude-fable-5-2`), and check L11: 1M from the model, the
-  meta "/ 1M tokens (est.)" and the label "Fable 5.2 · 1M window".
+  meta "/ 1M tokens (est.)" and the label "Fable 5.2 · 1M window"; the read's stability test now includes the label.
+  Its PASS-line baseline (`agent_docs/testing.md`) moves 11 → 12.
 
 ### Verification
 - [probe, Chromium, this Mac] L11 fails on v12.21 (`limit=200000`, label `claude-fable-5-2 · 200K window`) and passes
   on v12.22 (`limit=1000000`, label `Fable 5.2 · 1M window`).
+- [live, the owner's Chrome profile, Chrome + Tampermonkey, a visible tab, 2026-12-02] One of the owner's Fable 5.2
+  chats, A/B in the same tab: v12.19 (the installed build) read `limit=200000`, "100%", "~290.4K / 200K tokens
+  (est.)", label `claude-fable-5-2 · 200K window`; this branch's build (installed through Tampermonkey, the page
+  reporting 12.22) read `limit=1000000`, "29%", "~290.4K / 1M tokens (est.)", label `Fable 5.2 · 1M window`.
+  Safari + Userscripts and Firefox + Tampermonkey: owner acceptance (DEC-031).
 
 ---
 

@@ -8877,7 +8877,7 @@
     // JSON the index downloads names the chat's model at its top level (`model`: 60 of 60
     // conversations, e.g. 'claude-opus-5'; Chrome + Tampermonkey, 2026-10-31); messages carry none.
     // SOURCE: Anthropic Help Center, "How large is the context window on paid Claude plans?",
-    // https://support.claude.com/en/articles/8606394 (updated 2026-10-30), table "Chatting with
+    // https://support.claude.com/en/articles/8606394 (as read for v12.16: updated 2026-10-30), table "Chatting with
     // Claude", which covers Pro, Max, Ultra, Team and Enterprise: "Outside of these models,
     // Claude's context window size is 200K". It gives no per-model figure for the Free plan, and
     // the API's windows differ (several are 1M there and 500K here). A model this table does not

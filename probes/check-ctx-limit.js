@@ -187,7 +187,7 @@ const READ = `(function () {
     };
 }())`;
 
-const same = (a, b) => !!a && !!b && ['present', 'limit', 'source', 'model', 'pct', 'meta', 'count', 'open']
+const same = (a, b) => !!a && !!b && ['present', 'limit', 'source', 'model', 'pct', 'meta', 'label', 'count', 'open']
     .every((k) => a[k] === b[k]);
 
 async function readStable(page, timeoutMs, gapMs) {
@@ -236,7 +236,7 @@ function pctAgrees(r, limit) {
 }
 
 const fmt = (r) => r ? ('limit=' + r.limit + ' source=' + r.source + ' model=' + JSON.stringify(r.model) +
-                        ' pct=' + r.pct + ' meta=' + JSON.stringify(r.meta) + ' count=' + r.count +
+                        ' pct=' + r.pct + ' meta=' + JSON.stringify(r.meta) + ' label=' + JSON.stringify(r.label) + ' count=' + r.count +
                         ' stable=' + r.stable + ' vis=' + r.vis) : 'no read';
 
 async function runEngine(engine, raw, quiet) {
@@ -411,7 +411,7 @@ async function runEngine(engine, raw, quiet) {
         check('L11', 'F (claude-fable-5-2): 1M from the model, labelled "Fable 5.2 \u00b7 1M window"',
             f.r.limit === '1000000' && f.r.source === 'model' && f.r.model === 'claude-fable-5-2' &&
             (f.r.meta || '').indexOf('/ 1M tokens (est.)') !== -1 && (f.r.meta || '').indexOf('limit assumed') === -1 &&
-            f.r.label === 'Fable 5.2 \u00b7 1M window' && pctAgrees(f.r, 1000000), fmt(f.r) + ' | label ' + f.r.label);
+            f.r.label === 'Fable 5.2 \u00b7 1M window' && pctAgrees(f.r, 1000000), fmt(f.r));
     }
     await finish(f);
 
