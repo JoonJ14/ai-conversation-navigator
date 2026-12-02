@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ## [12.21 — Grok: Questions Listed Again on the New Chat Markup] — 2026-12-01
 
+**PR:** #111 (merged as `597385d`; head `6b0c6d9`, written by the lab's code fix loop and reviewed before the merge) |
 **Change:** Grok's `getUserMessages` and `getAIMessages` read the new markup first, with a `textExtractor` and a
 `textExclude` for it; `@version` and `ACN_VERSION` 12.21.
 
@@ -32,8 +33,20 @@ All notable changes to this project will be documented in this file. Each entry 
   DOM-scan export exactly, with no toolbar glyph anywhere.
 
 ### Verification
-- [mock] The Grok mock lists its 3 questions in Chromium, Firefox and WebKit, with clean text. Live acceptance: the
-  lab's fix check.
+- [mock] The Grok mock lists its 3 questions in Chromium, Firefox and WebKit, with clean text.
+- [CI on copies, the lab's code fix loop on GitHub's machines, 2026-12-01] On the stored copy of Grok's second page
+  layout, Navigate failed with v12.20 and passed with the fix. That copy was built after the lab's copy builder fix
+  (lab PR #72): a copy captured while v12.20 found no question had held no question markers, so no build could pass on
+  it.
+- [live, the lab's fix check, 2026-12-01 10:14-11:02Z] Navigate failed with v12.20 and passed with v12.21 in the 6
+  failing browsers (Mac Chrome and Firefox, Windows Edge and Firefox, Linux Chromium and Firefox), each load proven by
+  its build's hash; the full run on v12.21 judged 40 of 40 cells with no new failure.
+- [live, the first regular session after the merge, 2026-12-01 15:50Z] Grok's Navigate green in all 8 browsers; 39 of
+  40 cells accepted (Windows Firefox / Perplexity: its sign-in state unclear); no new failure. Grok's Jump failed in 6
+  of 8 (uncalibrated, not judged; ROADMAP item 22).
+- [CI] `ci-ok` and all 20 checks green on `6b0c6d9`.
+- [review] The loop's review tiers (Tier 1 Fable, Tiers 2 and 3 Opus) and two clean GitHub Codex answers on
+  `6b0c6d9`. Owner acceptance: owed, in the consolidated pass (DEC-062; DEC-031).
 - Not covered by any fixture since this change: the Feb 2026 `div.message-bubble` fallback (the mock has the new markup
   only).
 - Not changed here, recorded at the selector: Grok's image selector needs a class containing `object-cover`, and no

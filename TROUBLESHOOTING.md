@@ -541,7 +541,7 @@ Playwright 1.65.0 (chromium 1254), node 22.23.4]
 
 ---
 
-## THE LIVE TEST SYSTEM (DEC-065, private lab repo) — Stage 0 and Experiment 1 on this Mac and its three VMs: what the next 17 entries share (2026-11-12 to 2026-11-19)
+## THE LIVE TEST SYSTEM (DEC-065, private lab repo) — Stage 0 and Experiment 1 on this Mac and its three VMs: what the next 18 entries share (2026-11-12 to 2026-11-19; the v12.21 Grok entry, from the pipeline's regular sessions of 2026-11-30, is filed beside v12.20's)
 
 **What this work is.** The owner's live test system for Navi (the navigator): the public navigator, a checker
 userscript that tests outcomes on the published build, and a generated admin build (not built yet). All tooling lives
@@ -829,6 +829,44 @@ Chrome and Firefox, Navi Windows Chrome, Edge and Firefox, Navi Linux Chromium a
 - `ixPplxPathId` accepts `/session/<id>` as well as `/search/<id>` (one regex), written by the lab's code fix loop.
 - [live, the lab's fix check, 2026-11-29] the bookmark check failed with v12.19 and passed with v12.20 in all 8 browsers;
   [live, the first regular session after the merge] green in all 8 browsers, no new failure. See the CHANGELOG's 12.20 entry.
+
+---
+
+## RESOLVED (v12.21) — Grok: Navigate listed 0 of 3 questions in all 8 browsers; Grok replaced its chat markup and every Grok selector matched nothing (found 2026-11-30)
+
+**Phase:** DEC-065, the live test pipeline's regular sessions | **Severity:** High for Grok users: no question list, no
+jump, no question flag | **Status:** fixed in v12.21 (PR #111, merged 2026-12-01), the second fix carried end to end by
+the pipeline
+
+### Symptom
+[Navi v12.20, the pipeline's checker, its 3-question Grok test chat; Navi Mac Safari, Chrome and Firefox, Navi Windows
+Chrome and Edge (session of 2026-11-30, the 5 Grok cells visited) and all 8 browsers (sessions of 2026-12-01); live
+site]
+- Navigate: fail in every browser, Navi listing 0 questions; Jump skipped; Bookmark "ground-truth-unavailable"; the
+  structure capture found no question and no answer.
+- The session read it as a site change: Grok's question selectors now matched 0.
+
+### Diagnosis
+- Layer 1 (DOM). `div.message-bubble` no longer exists. A question is a `[data-testid="user-message"]` article with its
+  text in a `[data-bubble-text]` span, beside an icon toolbar and a hidden label; an answer is a
+  `[data-testid="assistant-message"]` article (the pipeline's structure capture, Chrome on macOS, 2026-11-30). Grok
+  serves two page layouts to the 8 browsers; both changed.
+- Not Layer 4: the 3-question chat is fully on the page.
+
+### What the pipeline needed on the way (the lab, not this repo)
+- Its CI copy of Grok's page, captured while v12.20 found no question, kept no test marker, so no build could pass
+  Navigate on it and the code fix loop could not show red then green (lab PR #72: the copy builder writes the recorded
+  markers on a page where Navi found no question). The other trips are in the lab's report for item F.
+
+### Fix (v12.21, PR #111)
+- Grok reads the new articles first (`getUserMessages`, `getAIMessages`), the question text from its `[data-bubble-text]`
+  span (`textExtractor`), and keeps the hidden labels and toolbars out (`textExclude`); the old path stays as the
+  fallback. Written by the lab's code fix loop.
+- [live, the lab's fix check, 2026-12-01] Navigate failed with v12.20 and passed with v12.21 in the 6 failing browsers;
+  the full run 40 of 40 judged, no new failure. [live, the first regular session after the merge] Grok's Navigate green
+  in all 8 browsers. See the CHANGELOG's 12.21 entry.
+- **Open after the fix (ROADMAP item 22):** Grok's Jump failed in 6 of 8 browsers in that session (uncalibrated); Grok's
+  image gallery probably finds no images on the new markup; the DOM-scan export writes Navi's flag glyph.
 
 ---
 
