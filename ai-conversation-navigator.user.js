@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Conversation Navigator
 // @namespace    http://tampermonkey.net/
-// @version      12.21
+// @version      12.22
 // @description  Orbital navigation interface for AI chat platforms — Claude, ChatGPT, Grok, Gemini, Bolt, Lovable, Replit, V0, Base44, Emergent, Perplexity, and Firebase Studio
 // @match        https://claude.ai/*
 // @match        https://chatgpt.com/*
@@ -51,7 +51,7 @@
     // ============================================================
     // VERSION
     // ============================================================
-    var ACN_VERSION = '12.21';
+    var ACN_VERSION = '12.22';
 
     // ============================================================
     // i18n — internationalization string table
@@ -8883,8 +8883,10 @@
     // the API's windows differ (several are 1M there and 500K here). A model this table does not
     // list reads 200K, the page's rule for every other model; only a chat with no model in the
     // payload reads an ASSUMED 200K, and the meter says so (v12.18).
+    // v12.22: the page, re-read 2026-12-02 (it says "Updated over 3 weeks ago"), lists
+    // "Claude Fable 5.2" at 1M tokens; before, a Fable 5.2 chat read 200K as an unlisted model.
     var CLAUDE_CTX_BY_MODEL = {
-        'claude-fable-5-1':  1000000, 'claude-fable-5':    500000,
+        'claude-fable-5-2':  1000000, 'claude-fable-5-1':  1000000, 'claude-fable-5': 500000,
         'claude-opus-5-5':   1000000, 'claude-opus-5':     1000000,
         'claude-opus-4-8':    500000, 'claude-opus-4-7':    500000, 'claude-opus-4-6': 500000,
         'claude-sonnet-5-5': 1000000, 'claude-sonnet-5':   1000000, 'claude-sonnet-4-6': 500000,
@@ -8895,7 +8897,7 @@
     // The meter's label names the model (v12.18, DEC-060, display A). Keys are dateless API ids;
     // an id not listed shows as the id itself.
     var CLAUDE_MODEL_NAMES = {
-        'claude-fable-5-1': 'Fable 5.1', 'claude-fable-5': 'Fable 5',
+        'claude-fable-5-2': 'Fable 5.2', 'claude-fable-5-1': 'Fable 5.1', 'claude-fable-5': 'Fable 5',
         'claude-opus-5-5': 'Opus 5.5', 'claude-opus-5': 'Opus 5',
         'claude-opus-4-8': 'Opus 4.8', 'claude-opus-4-7': 'Opus 4.7', 'claude-opus-4-6': 'Opus 4.6',
         'claude-opus-4-5': 'Opus 4.5', 'claude-opus-4-1': 'Opus 4.1', 'claude-opus-4': 'Opus 4',

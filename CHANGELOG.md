@@ -4,6 +4,36 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ---
 
+## [12.22 — Claude: Fable 5.2's 1M Context Window in the Meter] — 2026-12-02
+
+**Change:** `CLAUDE_CTX_BY_MODEL` gives `claude-fable-5-2` 1M tokens and `CLAUDE_MODEL_NAMES` names it "Fable 5.2";
+`@version` and `ACN_VERSION` 12.22.
+
+### Problem
+- On a Claude Fable 5.2 chat, the context meter estimated against 200K instead of 1M, so it read five times too full
+  (the owner's Safari smoke check of v12.21, Safari + Userscripts, 2026-12-02).
+
+### Root cause
+- Not a break: the per-model table (v12.16, DEC-056) predates Fable 5.2. An id the table does not list reads 200K, the
+  help center's rule for every unlisted model, and the meter's label showed the raw id
+  (`claude-fable-5-2 · 200K window`).
+- The help center's "Chatting with Claude" table (https://support.claude.com/en/articles/8606394, re-read 2026-12-02;
+  the page says "Updated over 3 weeks ago") lists Claude Fable 5.2 at 1M tokens.
+- claude.ai stores the model as exactly `claude-fable-5-2`: 4 of the owner's 40 most recent conversations
+  (the conversation list's `model` field, read in the page realm, the owner's Chrome profile, 2026-12-02).
+
+### Approach
+- One entry in each table, in the existing dateless-id form (a dated id still resolves, as before). The 2026-11-01
+  decision to keep the per-model table (ROADMAP) stands; this only brings it up to the help center.
+- `probes/check-ctx-limit.js` gets a sixth conversation, F (`claude-fable-5-2`), and check L11: 1M from the model, the
+  meta "/ 1M tokens (est.)" and the label "Fable 5.2 · 1M window".
+
+### Verification
+- [probe, Chromium, this Mac] L11 fails on v12.21 (`limit=200000`, label `claude-fable-5-2 · 200K window`) and passes
+  on v12.22 (`limit=1000000`, label `Fable 5.2 · 1M window`).
+
+---
+
 ## [12.21 — Grok: Questions Listed Again on the New Chat Markup] — 2026-12-01
 
 **Change:** Grok's `getUserMessages` and `getAIMessages` read the new markup first, with a `textExtractor` and a
