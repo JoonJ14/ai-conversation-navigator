@@ -34,8 +34,10 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ### Verification
 - [mock] The Grok mock lists its 3 questions in Chromium, Firefox and WebKit, with clean text.
-- [CI on copies, the lab's code fix loop on GitHub's machines, 2026-12-01] On the stored copy of Grok's second page layout, Navigate failed with v12.20 and
-  passed with `6b0c6d9`; the first layout's copy held no question markers until the lab's builder fix (lab PR #72).
+- [CI on copies, the lab's code fix loop on GitHub's machines, 2026-12-01] On the stored copy of Grok's second page
+  layout, Navigate failed with v12.20 and passed with the fix. That copy was built after the lab's copy builder fix
+  (lab PR #72): a copy captured while v12.20 found no question had held no question markers, so no build could pass on
+  it.
 - [live, the lab's fix check, 2026-12-01 10:14-11:02Z] Navigate failed with v12.20 and passed with v12.21 in the 6
   failing browsers (Mac Chrome and Firefox, Windows Edge and Firefox, Linux Chromium and Firefox), each load proven by
   its build's hash; the full run on v12.21 judged 40 of 40 cells with no new failure.

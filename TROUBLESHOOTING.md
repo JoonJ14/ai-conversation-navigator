@@ -839,12 +839,12 @@ jump, no question flag | **Status:** fixed in v12.21 (PR #111, merged 2026-12-01
 the pipeline
 
 ### Symptom
-[Navi v12.20, the pipeline's checker, the owner's 3-question Grok test chat; Navi Mac Safari, Chrome and Firefox, Navi
-Windows Chrome, Edge and Firefox (session of 2026-11-30, 5 browsers visited) and all 8 browsers (sessions of 2026-12-01);
-live site]
-- Navigate: fail in every browser, Navi listing 0 questions; Jump skipped; Bookmark "ground-truth-unavailable" (the
-  checker's own question selector found nothing either).
-- The session's change test read Grok's page as changed against its stored copy (counts 4-7 → 0).
+[Navi v12.20, the pipeline's checker, its 3-question Grok test chat; Navi Mac Safari, Chrome and Firefox, Navi Windows
+Chrome and Edge (session of 2026-11-30, the 5 Grok cells visited) and all 8 browsers (sessions of 2026-12-01); live
+site]
+- Navigate: fail in every browser, Navi listing 0 questions; Jump skipped; Bookmark "ground-truth-unavailable"; the
+  structure capture found no question and no answer.
+- The session read it as a site change: Grok's question selectors now matched 0.
 
 ### Diagnosis
 - Layer 1 (DOM). `div.message-bubble` no longer exists. A question is a `[data-testid="user-message"]` article with its
@@ -856,7 +856,7 @@ live site]
 ### What the pipeline needed on the way (the lab, not this repo)
 - Its CI copy of Grok's page, captured while v12.20 found no question, kept no test marker, so no build could pass
   Navigate on it and the code fix loop could not show red then green (lab PR #72: the copy builder writes the recorded
-  markers on a page where Navi found no question). Two further trips are in the lab's report for item F.
+  markers on a page where Navi found no question). The other trips are in the lab's report for item F.
 
 ### Fix (v12.21, PR #111)
 - Grok reads the new articles first (`getUserMessages`, `getAIMessages`), the question text from its `[data-bubble-text]`
