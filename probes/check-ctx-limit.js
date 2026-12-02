@@ -14,12 +14,13 @@
 // publishes data-acn-ctx-limit / -limit-source / -model on #acn-ctx-pct and logs one
 // "[ACN] context limit: ..." line per change.
 //
-// Five conversations with byte-identical messages, differing only in the top-level `model`:
+// Six conversations with byte-identical messages, differing only in the top-level `model`:
 //   A  'claude-haiku-4-5-20251001'  not in the table   -> 200K, model (v12.18; v12.16: assumed)
 //   B  'claude-opus-5'                                  -> 1M,   model
 //   C  'claude-opus-4-8'                                -> 500K, model
 //   D  (no model field)                                 -> 200K, assumed
 //   E  'claude-sonnet-4-6-20260101' (a dated table key) -> 500K, model
+//   F  'claude-fable-5-2'                               -> 1M,   model (v12.22; v12.21: 200K, unlisted)
 // A long first (unrendered) assistant message puts the estimate near 80K tokens, so the three
 // limits give visibly different percentages.
 //
@@ -40,6 +41,8 @@
 //   L9 [new]  Path A (a real SSE message_delta + message_stop through the fetch proxy) on B:
 //             meta "/ 1M tokens (hybrid)", attributes still 1000000 / model
 //   L10 [new] Path A on D: meta "(hybrid, limit assumed)", 200000 / assumed
+//   L11 [new] F: 1000000 / model / claude-fable-5-2, meta "/ 1M tokens (est.)", the label "Fable 5.2 · 1M
+//             window" (v12.22: the help center lists Claude Fable 5.2 at 1M; v12.21 read 200K and the raw id)
 //   E  no page errors on any page
 // Preconditions (INVALID, not FAIL): the index loaded ("conversation index ready" logged),
 // Navigate lists the 8 questions, document.visibilityState is visible, #acn-ctx-pct exists, and
@@ -70,6 +73,7 @@ const CONVS = {
     C: { uuid: 'cccccccc-0000-4000-8000-00000000000c', model: 'claude-opus-4-8' },
     D: { uuid: 'dddddddd-0000-4000-8000-00000000000d', model: undefined },
     E: { uuid: 'eeeeeeee-0000-4000-8000-00000000000e', model: 'claude-sonnet-4-6-20260101' },
+    F: { uuid: 'ffffffff-0000-4000-8000-00000000000f', model: 'claude-fable-5-2' },
 };
 const B_LINE = '[ACN] context limit: model=claude-opus-5 limit=1000000 source=model';
 
@@ -176,13 +180,14 @@ const READ = `(function () {
         model: pct ? pct.getAttribute('data-acn-ctx-model') : null,
         pct: pct ? pct.textContent : null,
         meta: meta ? meta.textContent : null,
+        label: document.getElementById('acn-ctx-model') ? document.getElementById('acn-ctx-model').textContent : null,
         count: stat ? stat.getAttribute('data-acn-count') : null,
         open: !!(panel && panel.getAttribute('data-acn-open') === 'true'),
         vis: document.visibilityState
     };
 }())`;
 
-const same = (a, b) => !!a && !!b && ['present', 'limit', 'source', 'model', 'pct', 'meta', 'count', 'open']
+const same = (a, b) => !!a && !!b && ['present', 'limit', 'source', 'model', 'pct', 'meta', 'label', 'count', 'open']
     .every((k) => a[k] === b[k]);
 
 async function readStable(page, timeoutMs, gapMs) {
@@ -231,7 +236,7 @@ function pctAgrees(r, limit) {
 }
 
 const fmt = (r) => r ? ('limit=' + r.limit + ' source=' + r.source + ' model=' + JSON.stringify(r.model) +
-                        ' pct=' + r.pct + ' meta=' + JSON.stringify(r.meta) + ' count=' + r.count +
+                        ' pct=' + r.pct + ' meta=' + JSON.stringify(r.meta) + ' label=' + JSON.stringify(r.label) + ' count=' + r.count +
                         ' stable=' + r.stable + ' vis=' + r.vis) : 'no read';
 
 async function runEngine(engine, raw, quiet) {
@@ -399,6 +404,16 @@ async function runEngine(engine, raw, quiet) {
             pctAgrees(e.r, 500000), fmt(e.r));
     }
     await finish(e);
+
+    // F (L11)
+    const f = await loadAndRead('F');
+    if (precondition('L11', f.r)) {
+        check('L11', 'F (claude-fable-5-2): 1M from the model, labelled "Fable 5.2 \u00b7 1M window"',
+            f.r.limit === '1000000' && f.r.source === 'model' && f.r.model === 'claude-fable-5-2' &&
+            (f.r.meta || '').indexOf('/ 1M tokens (est.)') !== -1 && (f.r.meta || '').indexOf('limit assumed') === -1 &&
+            f.r.label === 'Fable 5.2 \u00b7 1M window' && pctAgrees(f.r, 1000000), fmt(f.r));
+    }
+    await finish(f);
 
     // L6: B, then a switch to D with Navigate open. No hook can see the switch (the prototype's
     // pushState); one throwaway node makes the message observer schedule a scan.

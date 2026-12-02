@@ -12,6 +12,10 @@ The pipeline's own handoff, status and reports are in the private lab, not here.
 **Prior handoff:** `docs/handoffs/SESSION_HANDOFF_2026-11-19_live-test-experiment-1.md` (Experiment 1, 40 of 40 page
 loads accepted).
 
+**Update, later on 2026-12-02:** v12.22 (PR #113) merged after this handoff: Claude Fable 5.2's 1M context window in the
+meter (the owner's Safari smoke check of v12.21 found it read 200K). See CHANGELOG 12.22, DEC-031 and acceptance step 45.
+The list below is as of the handoff.
+
 **Status at close (2026-12-02):**
 - **`main` is `597385d`:** the userscript v12.21, sha256 `48197f02a449cceb…`. No public PR is open.
 - **v12.21** (PR #111) was merged on 2026-12-01 by the agent, on the owner's word, before owner acceptance (a waiver by
