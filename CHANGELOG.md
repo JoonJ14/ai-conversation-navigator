@@ -38,6 +38,11 @@ All notable changes to this project will be documented in this file. Each entry 
   (est.)", label `claude-fable-5-2 · 200K window`; this branch's build (installed through Tampermonkey, the page
   reporting 12.22) read `limit=1000000`, "29%", "~290.4K / 1M tokens (est.)", label `Fable 5.2 · 1M window`.
   Safari + Userscripts and Firefox + Tampermonkey: owner acceptance (DEC-031).
+- [local, this Mac, Playwright, headless] `check-ctx-limit` passes all 12 checks in Chromium, Firefox and WebKit;
+  `npm test` 562 of 562 and `npm run test:probes` (every probe, 527 PASS lines, none FAIL or INVALID) in Chromium.
+- [review] The owner's review pipeline: Tier 1 Fable, Tier 2 Opus, Tier 3 Codex (`gpt-6.2-astra`, xhigh) and its
+  post-fix round: no CRITICAL; one WARN (the probe's PASS-line baseline) and the NOTEs fixed
+  (`reviews/review-2026-12-02-aa59292.md`).
 
 ---
 
