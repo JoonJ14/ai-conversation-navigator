@@ -1300,6 +1300,8 @@ this rule eleven times:
 - PR #108 (v12.20), merged 2026-11-29 05:21 UTC as `f03cb12` (head `20ac9d3`) by the owner, before acceptance: a
   waiver by design (DEC-062). Written by the lab's code fix loop; the lab's live fix check and the first regular session
   after it (below) are the pipeline's results, not acceptance.
+- PR #113 (v12.22, Fable 5.2's 1M window), merged 2026-12-02 by the agent under the owner's rule (a planned PR,
+  `ci-ok`, two clean Codex answers on its head), before acceptance: a waiver by design (DEC-062).
 - PR #111 (v12.21), merged 2026-12-01 15:30 UTC as `597385d` (head `6b0c6d9`, `ci-ok` and all 20 checks green) by
   the agent on the owner's word ("Merge: public PR #111 at 6b0c6d9"), before acceptance: a waiver by design (DEC-062).
   Written by the lab's code fix loop; its live results (below) are the pipeline's, not acceptance.
@@ -1314,6 +1316,12 @@ review record. Updated 2026-12-02:
   working from `docs/acceptance-checklist.md` (seeded from PRs #88, #90, #92 and #93; each PR appends its steps).
   Until then a version's "owed" line below is expected, not an open problem; waivers are still recorded above. An
   optional 5-minute Safari smoke check after each merge is recorded under its version as "Safari smoke check".
+- **v12.22 (PR #113, merged 2026-12-02 before acceptance, a waiver by design, DEC-062; Fable 5.2's 1M window in the
+  meter).** Owner acceptance on Safari + Userscripts, Chrome + Tampermonkey and Firefox + Tampermonkey: **owed**, in
+  the consolidated pass (`docs/acceptance-checklist.md`, step 45), nothing reported. Safari smoke check: owed.
+  - **The agent's live A/B, not acceptance** (the owner's Chrome profile, Chrome + Tampermonkey, a visible tab,
+    2026-12-02, one Fable 5.2 chat): v12.19 read 200K, "100%", label `claude-fable-5-2 · 200K window`; the PR's build
+    read 1M, "29%", label "Fable 5.2 · 1M window" (CHANGELOG 12.22).
 - **v12.21 (PR #111, merged 2026-12-01 as `597385d` before acceptance, a waiver by design, DEC-062; Grok's questions
   on its new chat markup).** Owner acceptance on Safari + Userscripts, Chrome + Tampermonkey and Firefox +
   Tampermonkey: **owed**, in the consolidated pass (`docs/acceptance-checklist.md`, steps 40-44), nothing reported.

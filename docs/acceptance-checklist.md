@@ -45,6 +45,7 @@ Run on **Safari + Userscripts**, **Chrome + Tampermonkey** and **Firefox + Tampe
 | Gemini | any chat under 10 questions | v12.16 |
 | Perplexity | any chat at a `perplexity.ai/session/<id>` address (a longer one too, for step 39, if you have one) | v12.20 |
 | Grok | any chat with 3 or more questions (one with an uploaded image, for step 44, if you have one) | v12.21 |
+| Claude | any chat on Fable 5.2 | v12.22 |
 
 ---
 
@@ -307,6 +308,16 @@ item 22), are steps 41 and 44: report what you see.
     Safari [ ]  Chrome [ ]  Firefox [ ]
 44. **Grok, the image gallery** (a Grok chat with an uploaded image, if you have one; else "n/a"): open the gallery.
     v12.21 is expected to find no Grok image on the new markup; report what it shows.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+
+---
+
+## v12.22 (PR #113): Fable 5.2's 1M context window in the meter
+
+Chat: any Claude chat on Fable 5.2. Confirm `data-acn-version` reads **12.22** first.
+
+45. **Claude, a Fable 5.2 chat, the meter:** open Navigate. The meter's model line reads "Fable 5.2 · 1M window" and
+    the meta "/ 1M tokens": not 200K, and not the raw id `claude-fable-5-2` (what v12.21 showed).
     Safari [ ]  Chrome [ ]  Firefox [ ]
 
 ---
