@@ -4068,6 +4068,9 @@ Phase 1). PR #90, merged 2026-11-01 as `a9ecb14` before acceptance (a waiver, DE
   Pro, Max, Ultra, Team and Enterprise: 1M for Fable 5.1, Opus 5.5, Opus 5, Sonnet 5.5, Sonnet 5 and Haiku 5.5; 500K
   for Fable 5, Opus 4.8, Opus 4.7, Opus 4.6 and Sonnet 4.6; "Outside of these models, Claude's context window size is
   200K". The source is cited in the code comment.
+  **Since v12.22 (2026-12-02):** the page, re-read that day, also lists Claude Fable 5.2 at 1M, and the table has
+  `claude-fable-5-2` (the owner's Safari smoke check found a Fable 5.2 chat read against 200K, as an unlisted model).
+  Adding a released model is a table entry, from this page, with a `check-ctx-limit` fixture.
 - **Unknown model** (none in the payload, the index not ready, or an id the table does not list, a newer model
   included): `CLAUDE_CTX_FALLBACK` 200K, the smallest window, and the meter says so: "(est., limit assumed)" /
   "(hybrid, limit assumed)" / "(last known, limit assumed)". **Changed in v12.18 (the owner's spec,
