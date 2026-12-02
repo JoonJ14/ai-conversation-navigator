@@ -30,7 +30,7 @@ This document tracks features and platform expansions we're considering but have
 
 ---
 
-## Current Status: the CI rebuild MERGED (PR #95, `d3f3d16`, 2026-11-12; `ci-ok` the one required check, DEC-064); v12.19 MERGED (PR #94, `b0fee35`; Gemini's full question list on open); v12.18 MERGED (PR #93, `ab7ea21`); v12.17 MERGED (PR #92); v12.16 MERGED (PR #90); now: the live test system (DEC-065, item 5) — Experiment 1 complete 2026-11-19 (40/40 page loads accepted, no stop rule), waiting for the owner's plan for the rest of the pipeline; then Grok — owner acceptance: one consolidated pass at about v12.20 (DEC-062); live confirmation status: DEC-031
+## Current Status: v12.21 MERGED (PR #111, `597385d`, 2026-12-01; Grok's questions on its new chat markup, the live test pipeline's second fix end to end); v12.20 MERGED (PR #108, `f03cb12`, 2026-11-29; Perplexity `/session/` bookmarks, its first); the pipeline's next step is the lab's item E (Phase 5) — the CI rebuild MERGED (PR #95, `d3f3d16`, 2026-11-12; `ci-ok` the one required check, DEC-064); v12.19 MERGED (PR #94, `b0fee35`; Gemini's full question list on open); v12.18 MERGED (PR #93, `ab7ea21`); v12.17 MERGED (PR #92); v12.16 MERGED (PR #90); now: the live test system (DEC-065, item 5) — Experiment 1 complete 2026-11-19 (40/40 page loads accepted, no stop rule), waiting for the owner's plan for the rest of the pipeline; then Grok — owner acceptance: one consolidated pass at about v12.20 (DEC-062); live confirmation status: DEC-031
 
 **v12.19 (PR #94, merged 2026-11-08 as `b0fee35` before acceptance, a waiver by design, DEC-062; DEC-058's addendum
 PR, from the owner's spec of 2026-11-05, `docs/specs/v12.19-spec.md`; DEC-063).** Gemini's full question list on open
@@ -241,8 +241,8 @@ v12.16 or v12.17: a release only once every platform works on all supported brow
      page to finish loading, retrying as a person would, tolerance when judging a landing, the first-click behaviour),
      **then** run it as if for the first time. Navi v12.19 and checker 0.3.2 are frozen until then. The finished
      fix loop's first end-to-end test is item 16. The harness rules learned so far: DEC-065, "Standing harness rules".
-   - **Still owed:** the owner's plan; a new HANDOFF.md (the current one is the 2026-11-12 handoff; DEC-065's "Where
-     this stands" is the state until then); Codex review on the private repo (the owner's step); Tampermonkey's
+   - **Still owed:** the owner's plan (since given: the plan of 2026-11-28); a new HANDOFF.md (since written: 2026-11-19,
+     then 2026-12-02); Codex review on the private repo (the owner's step); Tampermonkey's
      update settings in the seven VM Tampermonkeys (DEC-065, "After the report"); the public docs ride on this branch,
      `ci/live-verification-layer`, merged into `main` through PR #96 (docs only, the owner's request, 2026-11-19).
 6. **Grok** on all three browsers (item 13), its own PR — **after the CI rebuild** (the owner, 2026-11-07; before
@@ -1836,6 +1836,20 @@ All platform-specific data is consolidated into a single `PLATFORMS` registry. A
       anchors in memory, 2026-11-19; re-read here with a text search. `probes/build-tokenizer-variants.js` needing a
       pre-v12.7 source is already stated in its own header.)
     - The Perplexity `/session/` bookmark finding is item 16, reserved for Phase 6 by the owner's decision 2.
+22. **Grok's Dec 2026 chat markup — fixed in v12.21 (PR #111, merged 2026-12-01).** Grok replaced `div.message-bubble`
+    with `user-message` / `assistant-message` articles; Navigate listed 0 questions in all 8 browsers of the live test
+    pipeline (TROUBLESHOOTING's v12.21 entry). The pipeline's code fix loop wrote the fix; red then green in the 6
+    failing browsers in the live fix check, then green in all 8 in the first regular session after the merge.
+    **Found with it, not fixed (for the lab's item E, Phase 5):**
+    - **Grok's Jump fails on v12.21 in 6 of 8 browsers** (both Linux browsers pass), with Navigate passing in all 8
+      (the session of 2026-12-01). Hidden before because Navigate failed first; the Jump check is uncalibrated (item
+      17 has Experiment 1's Grok jump findings: 144 px above the view in Chrome and Edge).
+    - **Grok's image gallery probably finds no images on the new markup:** its `imageSelector` needs a class containing
+      `object-cover`, and none in the Dec 2026 captures does; the gallery's "message or its parent" test needs
+      reworking first (v12.21's comment at the selector).
+    - **The DOM-scan export writes Navi's bookmark flag glyph (U+2691)** into every exported message on every platform
+      that exports from the DOM (`extractMarkdownContent` does not skip `[data-acn-bookmark]`); found by v12.21's mock
+      check 10c.
 
 ---
 

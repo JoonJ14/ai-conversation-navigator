@@ -1297,17 +1297,45 @@ this rule eleven times:
   `597ebfe`, the build that was).
 - PR #95 (the CI rebuild, DEC-064), merged 2026-11-12 as `d3f3d16`: **not a waiver**, since no userscript code
   changed (CI, probes and mocks only), and it has no acceptance steps.
+- PR #108 (v12.20), merged 2026-11-29 05:21 UTC as `f03cb12` (head `20ac9d3`) by the owner, before acceptance: a
+  waiver by design (DEC-062). Written by the lab's code fix loop; the lab's live fix check and the first regular session
+  after it (below) are the pipeline's results, not acceptance.
+- PR #111 (v12.21), merged 2026-12-01 15:30 UTC as `597385d` (head `6b0c6d9`, `ci-ok` and all 20 checks green) by
+  the agent on the owner's word ("Merge: public PR #111 at 6b0c6d9"), before acceptance: a waiver by design (DEC-062).
+  Written by the lab's code fix loop; its live results (below) are the pipeline's, not acceptance.
 
 A waiver moves the merge, not the debt: each confirm stays owed on the merged build until it is run. Record
 every waiver here, and in the release's CHANGELOG entry.
 
 **Live confirmation status — kept here and nowhere else** (owner, 2026-10-23). CLAUDE.md and the other docs
 point here, so a status cannot go stale in a copy; each release's results are also in its CHANGELOG entry and
-review record. Updated 2026-11-10:
+review record. Updated 2026-12-02:
 - **Since DEC-062 (2026-11-05), owner acceptance is ONE consolidated pass at about v12.20**, on the build current then,
   working from `docs/acceptance-checklist.md` (seeded from PRs #88, #90, #92 and #93; each PR appends its steps).
   Until then a version's "owed" line below is expected, not an open problem; waivers are still recorded above. An
   optional 5-minute Safari smoke check after each merge is recorded under its version as "Safari smoke check".
+- **v12.21 (PR #111, merged 2026-12-01 as `597385d` before acceptance, a waiver by design, DEC-062; Grok's questions
+  on its new chat markup).** Owner acceptance on Safari + Userscripts, Chrome + Tampermonkey and Firefox +
+  Tampermonkey: **owed**, in the consolidated pass (`docs/acceptance-checklist.md`, steps 40-44), nothing reported.
+  **Safari smoke check: run by the owner 2026-12-02** (Safari + Userscripts, v12.21 installed by the owner that day),
+  as reported:
+  1. The question list: Navigate shows all questions, not only the ones on screen ("it's been doing that").
+  2. A bookmark survives a reload: one question bookmarked, the page reloaded, the bookmark still there (the site not
+     named; deleting it afterwards not reported).
+  3. The meter shows a percentage. On a Claude Fable 5.2 chat it estimates against 200K, not Fable 5.2's 1M: the
+     model table predates Fable 5.2 (fixed in v12.22).
+  - **The live test pipeline's results, not acceptance** (the lab's VMs, the owner's test account, the checker's four
+    checks): its live fix check (2026-12-01 10:14-11:02Z) found Navigate failing with v12.20 and passing with v12.21 in
+    the 6 failing browsers, and the full run 40 of 40 judged with no new failure; the first regular session after the
+    merge (2026-12-01 15:50Z) found Grok's Navigate passing in all 8 browsers, 39 of 40 cells accepted. Its Jump check
+    (uncalibrated) failed on Grok in 6 of 8.
+- **v12.20 (PR #108, merged 2026-11-29 as `f03cb12` before acceptance, a waiver by design, DEC-062; Perplexity
+  bookmarks on `/session/` chats).** Owner acceptance on Safari + Userscripts, Chrome + Tampermonkey and Firefox +
+  Tampermonkey: **owed**, in the consolidated pass (`docs/acceptance-checklist.md`, steps 38-39), nothing reported.
+  Safari smoke check: owed.
+  - **The live test pipeline's results, not acceptance:** its live fix check (2026-11-29) found the bookmark check
+    failing with v12.19 and passing with v12.20 in all 8 browsers; the first regular session after the merge, green in
+    all 8 (the CHANGELOG's 12.20 entry).
 - **v12.19 (PR #94, merged 2026-11-08 as `b0fee35` before acceptance, a waiver by design, DEC-062; Gemini's full
   question list from its own history read, "Load full history" as the fallback; DEC-063).** Owner acceptance on
   Safari + Userscripts, Chrome + Tampermonkey and Firefox + Tampermonkey: **owed**, in the consolidated pass (DEC-062;
@@ -5382,8 +5410,10 @@ results kept). This block and the last sections are the current state.
   calibration (Phase 5; a draft list, `8eef58f`, is with the owner, who moved the list and the long chats back to
   Phase 5 on 2026-11-20). Superseded by the redesign: the schedule,
   WebDriver/remote debugging on AI sites, runner-created canaries, the live-send check, scratch chats.
-- **HANDOFF.md** is the 2026-11-19 handoff. It was written before the build plan arrived: where the two differ, the
-  plan is the owner's decision (the owner, 2026-11-18). The differences are listed under "The pipeline build plan",
+- **HANDOFF.md** is the 2026-12-02 handoff (v12.20 and v12.21 through the pipeline; the pipeline's own state is in the
+  lab's `docs/HANDOFF.md` and `docs/STATUS.md` on its `docs/status` branch). Its predecessor, the 2026-11-19 handoff, is
+  `docs/handoffs/SESSION_HANDOFF_2026-11-19_live-test-experiment-1.md`; it was written before the build plan arrived:
+  where the two differ, the plan is the owner's decision (the owner, 2026-11-18). The differences are listed under "The pipeline build plan",
   "What this changes in the record above".
 - **Open with the owner** (as of about 07:15Z on 2026-11-24; the last section's continuation, part 14; the lab's
   `docs/STATUS.md` keeps the owner's steps in order): the one sudo run, once the updater and probe PRs merge, with the
