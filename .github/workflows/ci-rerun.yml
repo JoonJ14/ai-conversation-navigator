@@ -100,7 +100,7 @@ jobs:
           work=$(mktemp -d)
 
           # Every attempt's jobs (ci-ok only reports, so it is never a flake of its own).
-          gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=all&per_page=100" \
+          gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=all&per_page=30" \
             --jq '.jobs[] | select(.name != "ci-ok") | {id, name, run_attempt, conclusion, html_url}' > "$work/raw.jsonl" || {
             echo "::warning::could not read run $RUN_ID's jobs; nothing logged"; exit 0; }
           # Once per job id, whichever attempts the API lists a job under (as ci-ok reads them).
