@@ -1850,6 +1850,29 @@ All platform-specific data is consolidated into a single `PLATFORMS` registry. A
     - **The DOM-scan export writes Navi's bookmark flag glyph (U+2691)** into every exported message on every platform
       that exports from the DOM (`extractMarkdownContent` does not skip `[data-acn-bookmark]`); found by v12.21's mock
       check 10c.
+23. **An option to put Navi's button and its panels on the left side (the owner, 2026-12-12).** Claude now uses the
+    right side of the page for a panel of its own (item 24). Today everything Navi draws sits on the right: the button
+    cluster's zone (`.acn-zone`, fixed at `right:0`, dragged only up and down), the side panels (`.acn-panel`, fixed at
+    `right:0`) and the labels and hints placed from that edge. What is wanted: a setting that moves the button and every
+    panel to the left edge. Not designed yet. Open questions before building: one setting for every site or one per
+    site; and whether anything Navi places by measuring from the right edge (the labels beside the orbit, the drag
+    bounds, the per-site placement rules) needs its own left-side rule. The lab's rule (the owner, 2026-12-12): a new
+    Navi feature ships with its check in the same PR.
+24. **Check Navi against Claude's new right-side panel (the owner, 2026-12-12).** During a chat Claude can now open a
+    task list in a panel on the right side of the page. Not measured yet. To check, on a live Claude chat with that
+    panel open and closed, in each supported runtime: whether the panel and Navi's button or panels overlap or cover
+    each other; whether Navi's button keeps its place (or moves when the page narrows for the panel); and whether
+    anything else breaks (a click that lands on the wrong layer, Navigate's jump scrolling the wrong container, the
+    page's own controls hidden behind Navi). What it finds decides how urgent item 23 is.
+25. **Navi's "active branch inferred" note shows on Claude, and the owner does not know why (the owner, 2026-12-12).**
+    Not investigated yet. What the code says (v12.22): the conversation index reads Claude's conversation JSON and
+    follows `current_leaf_message_uuid` back to the root to get the active branch (`ciResolveActivePath`). When that
+    field is missing, or names a message that is not among the fetched `chat_messages`, Navi falls back to the newest
+    leaf by `created_at` (`ciInferLeafUuid`), logs "[ACN] conversation index: current_leaf_message_uuid missing or
+    unresolvable", and the panel shows the note. To find out: whether Claude changed its data (the field renamed,
+    dropped, or pointing at a message the request no longer returns), measured on a live chat where the note shows,
+    with the JSON's field and the message ids it holds recorded with their context. If Claude changed it, the index
+    should follow the new form; if it did not, find what else sets the fallback.
 
 ---
 
