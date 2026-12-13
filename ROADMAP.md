@@ -217,34 +217,17 @@ v12.16 or v12.17: a release only once every platform works on all supported brow
        mutable); add `--slow` and the `abort` / `none` probe modes to CI (never run there); find what cleared the local
        mac WebKit failure (not reproduced on 2026-11-11 on either build; v12.17–v12.19's userscript, the macOS version or
        the machine's state are untested candidates); the owner's call on TROUBLESHOOTING's J15 rewording.
-5. **The live test system (DEC-065) — IN PROGRESS: Experiment 1 complete 2026-11-19; next: the owner's plan for the
-   rest of the pipeline.** The owner's spec (the "live verification layer" awaited since 2026-11-11) arrived
-   2026-11-16: `docs/specs/live-test-system-spec.md` (`6911977`). Three separate pieces (the public navigator, a
-   checker of outcomes, an admin build generated from the public source), a private lab repo
-   (`ai-conversation-navigator-private-lab`), Phase A entirely on the Mac with UTM VMs for Windows and Linux.
-   **The 2026-11-12 handoff's "spec 1, a built-in self-test" is retired:** the owner rejected test code inside the
-   public script ("test-only changes must never push updates to users"; an admin mode inside a public script "isn't
-   really admin").
-   - **Stage 0** (2026-11-16/17) measured the VMs, the macOS test user and the WebDriver paths. claude.ai showed
-     Cloudflare's challenge on every measured automated Chrome path and on Firefox under WebDriver, and the five
-     sites' terms restrict automated
-     access, so the owner stopped automated visits and **redesigned** (2026-11-17,
-     `docs/specs/live-test-system-redesign.md`): attended live checks, no robots. The owner starts every session and
-     stays; the runner opens each test chat in a normal browser, the way a bookmark does; a checker userscript reports
-     to a receiver on the Mac; nothing hidden from the sites; read-only (the owner makes every test chat by hand).
-   - **Experiment 1** (2026-11-18/19, one page load per site per browser): macOS in the **Navi Mac VM** (Navi Test, the
-     macOS test user, cannot render Safari in a background session), then the Windows VM, then the Linux VM.
-     **40/40 accepted**, signed in, no stop rule, 22 cells with every check passing, 12 Claude loads, 27 min 39 s.
-     Per-cell record: the private lab's `docs/experiment-1-results.md`; TROUBLESHOOTING's "live test system" entries.
-   - **The owner's order next (2026-11-18):** build the whole pipeline (Windows, Linux, the full session, the fix
-     loop, the CI against copies), **then** calibrate the checks (longer test chats on all five sites, waiting for the
-     page to finish loading, retrying as a person would, tolerance when judging a landing, the first-click behaviour),
-     **then** run it as if for the first time. Navi v12.19 and checker 0.3.2 are frozen until then. The finished
-     fix loop's first end-to-end test is item 16. The harness rules learned so far: DEC-065, "Standing harness rules".
-   - **Still owed:** the owner's plan (since given: the plan of 2026-11-28); a new HANDOFF.md (since written: 2026-11-19,
-     then 2026-12-02); Codex review on the private repo (the owner's step); Tampermonkey's
-     update settings in the seven VM Tampermonkeys (DEC-065, "After the report"); the public docs ride on this branch,
-     `ci/live-verification-layer`, merged into `main` through PR #96 (docs only, the owner's request, 2026-11-19).
+5. **The live test system (DEC-065) — running, in a private lab repository.** What it is today, in a few lines:
+   - **A session**, started by the owner, runs this repo's published userscript on the five chat sites (Claude, ChatGPT,
+     Gemini, Grok, Perplexity) in eight real browsers inside three VMs on one Mac: macOS (Safari, Chrome, Firefox), Windows
+     (Chrome, Edge, Firefox) and Linux (Chromium, Firefox). Each browser opens a short test chat on each site, as a bookmark
+     would, and a separate checker userscript reports its checks of Navi's behaviour to a receiver on the Mac. Nothing
+     extra ships in Navi itself.
+   - **The results** are compared with a baseline. A new failure becomes a job; with the owner's go for a session, a fix
+     loop opens a fix PR in this repo, GitHub's Codex reviews it, a live fix check shows it red then green on the real
+     sites, and the owner merges. The loops' own CI replays stored copies of the sites' pages.
+   - **Where it is described:** the lab's `docs/SYSTEM.md` (private); TESTING.md here says how it relates to this repo's
+     Playwright suite.
 6. **Grok** on all three browsers (item 13), its own PR — **after the CI rebuild** (the owner, 2026-11-07; before
    that, after the Gemini PR). The owner's next spec takes the next session (2026-11-11), so Grok follows it unless
    the owner says otherwise (the agent's reading of the order, 2026-11-12). That spec became the live test system
@@ -1873,6 +1856,20 @@ All platform-specific data is consolidated into a single `PLATFORMS` registry. A
     dropped, or pointing at a message the request no longer returns), measured on a live chat where the note shows,
     with the JSON's field and the message ids it holds recorded with their context. If Claude changed it, the index
     should follow the new form; if it did not, find what else sets the fallback.
+
+26. **A plan setting for Gemini's context window, like ChatGPT's (the owner, 2026-12-13).** ChatGPT's meter takes its window
+    from the user's plan (Navi's `chatgptPlan` setting: free, go, plus or pro) and the answer's mode. Gemini's meter shows an
+    estimate only ("~X tokens (est.) · window not published"). What is wanted: a plan setting for Gemini, so the meter can show
+    the window of the user's plan. Not designed; each plan's window must come from Google's own published figures, never a
+    guess.
+27. **An auto-update line in the userscript header, and what it means for Safari's Userscripts (the owner, 2026-12-13).** The
+    header has no `@updateURL` or `@downloadURL` today, so a userscript manager does not fetch new versions by itself. To
+    find out before adding one: what Tampermonkey does with it (in Chrome, Edge and Firefox), and what Safari's Userscripts
+    app does with it (whether it checks for updates at all, and when). Not investigated.
+28. **For a later version 13: keep Navi's model and window table current by checking which models each site offers (the
+    owner, 2026-12-13).** The context meter's table of models and their windows is kept by hand and fell behind once already
+    (Claude's Fable 5.2, found by the owner's smoke check, fixed in v12.22). What is wanted: a way to see which models each site
+    offers, so a model the table lacks is noticed. Not designed.
 
 ---
 

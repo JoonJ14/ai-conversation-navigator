@@ -1938,7 +1938,15 @@ again. In this shape, ask the owner early and do the offline work meanwhile.
 
 ## Live sessions in the test VMs (the live test system, DEC-065)
 
-**What it is.** Since the owner's redesign of 2026-11-17 (the first live session ran 2026-11-18) the project has a
+**What it is today.** A private lab pipeline that the owner starts. One session runs the published userscript on the five
+chat sites in eight real browsers inside three VMs (macOS: Safari, Chrome, Firefox; Windows: Chrome, Edge, Firefox; Linux:
+Chromium, Firefox), one short test chat per site. A checker userscript judges Navi's behaviour on each page and reports to a
+receiver on the Mac; the results are compared with a baseline. A new failure can become a fix PR in this repo, which is
+shown red then green on the real sites before the owner merges. The loops' CI replays stored copies of the pages. Nothing
+of it ships in Navi, and none of its code, accounts or test chats are in this repo; the lab's `docs/SYSTEM.md` describes it.
+The paragraphs below are the record of how it began.
+
+**What it was at the start.** Since the owner's redesign of 2026-11-17 (the first live session ran 2026-11-18) the project has a
 second kind of live check, besides the agent's check in the owner's
 Chrome above: **attended live sessions on free test accounts**, in normal browsers inside three UTM VMs on the Mac
 (Navi Mac: Safari + Userscripts, Chrome and Firefox + Tampermonkey; Navi Windows: Chrome, Edge, Firefox; Navi Linux:
