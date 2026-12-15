@@ -15,13 +15,14 @@ GitHub's Codex is clean twice, and a loop can finish overnight). The plan is in 
 
 **Status at close (2026-12-15):**
 - **`main` is `2c134e1`:** the userscript v12.22, sha256 `63624b7ef5eae54c…`. No public or lab PR is open.
-- **This handoff's docs are on the local branch `docs/live-test-december-handoff`, committed and not pushed:**
+- **This handoff's docs are PR #117 (`docs/live-test-december-handoff`), held for Claude in chat's read before merge**
+  (the owner, 2026-12-15: about 900 lines of public text about the private pipeline, read once for account details;
+  GitHub's Codex twice first). It holds:
   - the CHANGELOG's December entry;
   - TROUBLESHOOTING's "live test system, December 2026" block (14 entries);
   - DEC-067 to DEC-073, and a pointer at the top of DEC-065's "Where this stands";
-  - this file, with its predecessor archived unchanged.
-
-  Push and the PR are the owner's call.
+  - this file, with its predecessor archived unchanged;
+  - ROADMAP items 29 to 31 (below) and the live-check rule in `agent_docs/conventions.md`.
 - **Owner acceptance is unchanged:** one consolidated pass (DEC-062), now on v12.22. `docs/acceptance-checklist.md` has
   steps 38 to 45 for v12.20 to v12.22. The Safari smoke check is owed for v12.22. DEC-031 is unchanged: there was no
   release and no acceptance report.
@@ -72,12 +73,13 @@ Nothing about the test accounts goes in this repo.
 - **#114:** `ci-ok` and `ci-rerun` list a run's jobs 30 per page.
 - **#115:** ROADMAP items 23 to 25: a left-side option, Claude's right-side panel, the "active branch inferred" note.
 - **#116:** ROADMAP item 5 and TESTING.md on the live test system today; ROADMAP items 26 to 28.
-- **This handoff's branch:** the CHANGELOG entry, the TROUBLESHOOTING block, DEC-067 to DEC-073, this file, and two
+- **#117 (this handoff's PR, open):** the CHANGELOG entry, ROADMAP items 29 to 31, the live-check rule in
+  `agent_docs/conventions.md`, the TROUBLESHOOTING block, DEC-067 to DEC-073, this file, and two
   corrections made after the transcript was re-read:
   - DEC-070 now records the owner's ask (2026-12-03) that VM alerts be clickable, and the owner's hold (2026-12-04);
   - a read-back suite count was corrected to the PR's own 68/68.
 
-## Open for Navi (found by the live checks, not fixed; held for item E part 2 by the owner)
+## Open for Navi (found by the live checks, not yet confirmed as Navi bugs; ROADMAP 29 to 31; held for item E part 2)
 
 - **Navi's jump to question 1 on Claude ends above the view** in Windows Edge (−285 px) and both Linux browsers (−264 px).
   - It started after 2026-12-01: those Linux cells had passed then at +93 px.
@@ -101,7 +103,9 @@ Nothing about the test accounts goes in this repo.
 
 1. **In the lab, the next session:** the code-fix loop's new order and the overnight finish, from the lab HANDOFF's "Next
    session" (the owner's words, word for word). It is read-first: Claude in chat reads it before any merge. The plan
-   must say what keeps the Mac awake and unlocked overnight, and what happens if it locks anyway.
+   must say what keeps the Mac awake and unlocked overnight, and what happens if it locks anyway. The owner's added line
+   (2026-12-15): the broker gap below, where a restart with an unreadable Keychain can answer with simulated successes, is
+   fixed before any loop runs unattended overnight.
 2. **The daily session:** the owner starts it. A loop it starts runs to "ready to merge"; at "needs your go … for a live
    fix check" the orchestrator, when at work, starts `session.js --fix-check <job id>` at once.
 3. **The long chats are a side track** (the owner, 2026-12-12). When the owner sends a chat's address:
@@ -139,7 +143,8 @@ Nothing about the test accounts goes in this repo.
   - **Read-first:** `.github/`, every file under `pipeline/broker/` or `pipeline/loop/` (installed or not), the loop
     prompts and settings, `start-loop`, the broker's allow list and the lockfiles. Claude in chat reads them before a
     merge.
-  - **Feature checks:** a new Navi feature ships with its check in the same PR (the lab's rule, the owner, 2026-12-12).
+  - **Feature checks:** a new Navi feature ships with a live check, and the check goes in the private lab in the same
+    piece of work; no test code comes into this repo (`agent_docs/conventions.md`, the owner, 2026-12-15).
   - **The review rule** (the owner, 2026-12-04):
     - local Codex rounds, at least two and three normally;
     - from round 2 on, stop at the first round with no critical finding; rounds 4 and 5 only while one remains;
@@ -158,6 +163,8 @@ Nothing about the test accounts goes in this repo.
   A lost one shows only when it trips a session. The last two are still a guess until a session shows them directly.
 - **The broker accepts "needs your go" on one clean Codex answer.** Only "ready to merge" requires two. The new order
   above asks for two clean answers before any check on the real sites, so the broker's go rule changes with it.
+- **The broker, after a restart with the Keychain unreadable, can process requests with simulated successes** (a high item
+  in the lab's backlog; SYSTEM.md section 8). The owner: fixed before any loop runs unattended overnight.
 - **Nothing sees a tab or dialog opened in front of the armed page during a load;** it shows only in the results. That is
   how Tampermonkey's changelog tab cost one load on 2026-12-12.
 - **Edge on Claude once gave no report for 19 minutes** (`session-2026-12-03T1820`). The cause is not established (memory
