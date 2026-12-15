@@ -30,7 +30,7 @@ This document tracks features and platform expansions we're considering but have
 
 ---
 
-## Current Status: v12.22 MERGED (PR #113, 2026-12-02; Claude: Fable 5.2's 1M window in the meter, found by the owner's Safari smoke check of v12.21); v12.21 MERGED (PR #111, `597385d`, 2026-12-01; Grok's questions on its new chat markup, the live test pipeline's second fix end to end); v12.20 MERGED (PR #108, `f03cb12`, 2026-11-29; Perplexity `/session/` bookmarks, its first); the pipeline's next step is the lab's item E (Phase 5) — the CI rebuild MERGED (PR #95, `d3f3d16`, 2026-11-12; `ci-ok` the one required check, DEC-064); v12.19 MERGED (PR #94, `b0fee35`; Gemini's full question list on open); v12.18 MERGED (PR #93, `ab7ea21`); v12.17 MERGED (PR #92); v12.16 MERGED (PR #90); now: the live test system (DEC-065, item 5) — Experiment 1 complete 2026-11-19 (40/40 page loads accepted, no stop rule), waiting for the owner's plan for the rest of the pipeline; then Grok — owner acceptance: one consolidated pass at about v12.20 (DEC-062); live confirmation status: DEC-031
+## Current Status: v12.22 MERGED (PR #113, 2026-12-02; Claude: Fable 5.2's 1M window in the meter, found by the owner's Safari smoke check of v12.21); v12.21 MERGED (PR #111, `597385d`, 2026-12-01; Grok's questions on its new chat markup, the live test pipeline's second fix end to end); v12.20 MERGED (PR #108, `f03cb12`, 2026-11-29; Perplexity `/session/` bookmarks, its first); the live test pipeline: item E part 1 done (29 new live checks), the loops switched on and the owner starting the daily session (2026-12-12/13; CHANGELOG's December entry, DEC-067 to DEC-073), next the lab's code-fix loop change (its live fix check starting by itself), with item E part 2 waiting for the long chats — the CI rebuild MERGED (PR #95, `d3f3d16`, 2026-11-12; `ci-ok` the one required check, DEC-064); v12.19 MERGED (PR #94, `b0fee35`; Gemini's full question list on open); v12.18 MERGED (PR #93, `ab7ea21`); v12.17 MERGED (PR #92); v12.16 MERGED (PR #90); now: the live test system (DEC-065, item 5) — Experiment 1 complete 2026-11-19 (40/40 page loads accepted, no stop rule), waiting for the owner's plan for the rest of the pipeline; then Grok — owner acceptance: one consolidated pass at about v12.20 (DEC-062); live confirmation status: DEC-031
 
 **v12.19 (PR #94, merged 2026-11-08 as `b0fee35` before acceptance, a waiver by design, DEC-062; DEC-058's addendum
 PR, from the owner's spec of 2026-11-05, `docs/specs/v12.19-spec.md`; DEC-063).** Gemini's full question list on open
@@ -1870,6 +1870,29 @@ All platform-specific data is consolidated into a single `PLATFORMS` registry. A
     owner, 2026-12-13).** The context meter's table of models and their windows is kept by hand and fell behind once already
     (Claude's Fable 5.2, found by the owner's smoke check, fixed in v12.22). What is wanted: a way to see which models each site
     offers, so a model the table lacks is noticed. Not designed.
+29. **Claude: Navi's jump to question 1 ends above the view — found by the live checks, not yet confirmed as a Navi bug (the
+    owner, 2026-12-15).** The lab's frozen jump check (`jump.q1-from-bottom`, uncalibrated) found question 1's top at −264 px
+    in both Linux browsers and at −285 px in Windows Edge (sessions of 2026-12-04, v12.22). The same Linux cells passed on
+    2026-12-01 at +93 px. The checker as it was before its settled wait gives the same −264 px, so the cause is Claude's page
+    or Navi, not the checker's wait. In the same Linux cells, Navi's row click did not bring question 2 on screen. Held for
+    the lab's item E part 2 (jump calibration) by the owner; TROUBLESHOOTING's December block has the detail.
+30. **Claude: the full export counts one entry too many after an interrupted answer — found by the live checks, not yet
+    confirmed as a Navi bug (the owner, 2026-12-15).** Found while building the lab's export check (`exp.full-toast`), on its
+    Claude mock, v12.22; not yet seen on a live chat. `_exportFromIndex` counts every entry of the conversation's path
+    (`path.length`), including an assistant entry with no `stop_reason` that Claude does not render (only the last entry is
+    tested for one, as mid-generation). The mock opens with such an entry, so the count reads 7 for 3 questions and 3
+    answers; a live chat with an interrupted answer would read 2N + 1.
+31. **Grok: "no scroller found" — found by the live checks, not yet confirmed as a Navi bug (the owner, 2026-12-15).** On the
+    lab's short test chats, Grok's jump checks found no scrollable container in six of the eight browsers, so Grok's jumps
+    cannot be judged there; the other four sites found theirs on the same chats. It may be Grok's markup, Navi's scroller
+    lookup or the checker's own. Grok's frozen jump also still fails (−144 px in three browsers; item 17).
+32. **Claude: a pasted text now shows differently on Claude's page; Navi's handling of it is not checked (the owner,
+    2026-12-15).** On 2026-12-15 the owner saw that Claude's page shows a pasted text differently: its own icon, and the label
+    "pasted text". Navigate still shows the paste's first line for a message sent after the change. Not checked on such a
+    message: the jump to it, its bookmark flag, Search inside it, and the context meter's count. No test chat holds a
+    pasted-text message, so the live checks cannot see this. The owner's plan: each long chat ends with one more message,
+    question 41, sent as pasted text only, and the live checks judge it like any other question (the lab's item E part 2).
+    Not confirmed as a Navi bug.
 
 ---
 
