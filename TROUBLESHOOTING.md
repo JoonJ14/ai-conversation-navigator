@@ -541,6 +541,400 @@ Playwright 1.65.0 (chromium 1254), node 22.23.4]
 
 ---
 
+## THE LIVE TEST SYSTEM, DECEMBER 2026 (DEC-067 to DEC-073, private lab repo) — what the next 14 entries share (2026-12-02 to 12-13)
+
+**What this work was.** Item E part 1 (29 new live checks, DEC-067), its follow-ups, the loops switched on (DEC-071), the
+export files' removal (DEC-072) and the as-built `docs/SYSTEM.md` (DEC-073), all in the private lab repo (lab PRs #77 to
+#97). Navi was not changed (v12.22). Sessions ran in the three VMs (Navi Mac: Safari, Chrome, Firefox; Navi Windows:
+Chrome, Edge, Firefox; Navi Linux: Chromium, Firefox) on the five sites' short test chats. Every measurement below carries
+its context; "live" means a real site in a VM browser, "mock" a Playwright page on this Mac.
+
+## RESOLVED — Crash dialogs for "Firefox" and "Playwright" on the owner's Mac: the Codex CLI review launched browsers inside its sandbox
+
+**Phase:** the lab's review rounds | **Severity:** Low (nothing broke; the owner's screen filled with crash notices) |
+**Status:** Resolved **Date resolved:** 2026-12-03
+
+### Symptom
+The owner (2026-12-02, 23:30 Central): "multiple notifications back to back saying both the Firefox and the playwright has
+quit unexpectedly". Again at 00:18. macOS crash reports: Firefox at 23:07 and 23:29, "Playwright" at 23:12 and 23:29, and two
+at 00:18:03, every one a SIGABRT in HIServices `_RegisterApplication` less than a second after launch. "Firefox" was
+Playwright's Firefox build (Nightly.app) and "Playwright" its WebKit app; no VM was running.
+
+### Diagnosis / root cause
+The 00:18:03 crashes landed in the same second the local Codex CLI review round 4 started, and their parent had already
+exited. Codex runs in a `workspace-write` sandbox; its own logs showed it running browser-launching tests, and its round-1
+output said browsers "could not launch in this sandbox". The sandbox refuses the window-server registration, so each
+launched browser aborts at start and macOS shows a crash notice.
+
+### Solutions considered
+- **The Mac was overloaded** (the first explanation): 16 GB of memory, 8.1 of 9.2 GB swap used, three unit suites and four
+  browser runs at once, and an orphaned test runner left alive 46 minutes after its bash wrapper was killed. The orphan was
+  real and was killed by process tree, and one three-engine browser run at a time became the rule. But it did not explain
+  00:18:03, so it was not the cause.
+- **Turn macOS's crash dialog off system-wide** (`defaults write com.apple.CrashReporter DialogType none`): offered as the
+  owner's call, not changed: it would hide real crashes.
+
+### Fix
+Every Codex CLI prompt now says "DO NOT LAUNCH ANY BROWSER"; reviewer subagents carry the same rule. Saved as a standing rule
+(memory `codex-no-browser-launch`).
+
+### Results & verification
+No crash notice from a review round after the rule. Lesson kept: read the crash report's parent and launch time and match
+them to what ran in that second before explaining a crash.
+
+## RESOLVED — Safari's "allow downloads" prompt, then "A download is in progress … quit?", stopped a session at its first Safari load
+
+**Phase:** item E part 1, the first session with the export check | **Severity:** Medium (the whole session stopped) |
+**Status:** Resolved **Date resolved:** 2026-12-03 (the setting); 2026-12-04 (the export file read before the close, lab #79)
+
+### Symptom
+`session-2026-12-03T1808`, Navi Mac Safari on Gemini: "accepted — and the browser did not quit"; the stop rule stopped
+everything. On the VM's screen: Safari's "Do you want to allow downloads on <site>?" (Cancel / Allow), then at the quit "A
+download is in progress … If you quit now, Safari won't finish downloading this file." (Don't Quit / Quit).
+
+### Diagnosis / root cause
+The new check `exp.full-toast` clicks Navi's Full Conversation export, which saves `conversation-export.md` through a link
+click. Safari's per-site download setting was "Ask", so the download waited for an answer; the runner's quit then met
+Safari's "download in progress" alert, and the close answered NOT-QUIT. The check itself passed: it judges Navi's toast.
+
+### Solutions considered
+- **A dialog step that screenshots the VM, recognises the dialog and clicks it from the Mac** (the owner's ask: "If you see
+  any alert messages like that, you need to be able to click it"): built and reviewed, then removed before merge, because a
+  click from the Mac lands at global screen coordinates and can reach the owner's own window, and it takes the Mac's focus
+  (DEC-070). The owner then held it (2026-12-04).
+- **Prevent it by setting, and wait for the file before the quit** (chosen).
+
+### Fix
+As the owner asked from the VM screen ("you should click 'Don't Quit', and then, allow"), the orchestrator clicked "Don't
+Quit" and "Allow" by hand (the file arrived, 575 bytes), then set Safari > Settings >
+Websites > Downloads to "Allow" for every site. Lab #79 reads the VM's download folder after each export load's report and
+before its close, so the download has finished first (information only; it never changes a result).
+
+### Results & verification
+`session-2026-12-03T1820` and later sessions saved the export in every Navi Mac cell with no prompt; `session-2026-12-04T1155`
+saved it in all 40 cells.
+
+## RESOLVED (one run shows it) — Navi Linux Firefox did not quit after its loads: the downloads panel took the runner's Alt+F4
+
+**Phase:** item E part 1 | **Severity:** Medium (the session stopped; three cells not visited) | **Status:** Resolved,
+shown by one run **Date resolved:** 2026-12-04
+
+### Symptom
+`session-2026-12-04T0253`: `navilinux-firefox-claude` "accepted — and the browser did not quit" ("Alt+F4 was sent; Firefox
+still runs 20 s later"); the last three Linux Firefox cells were not visited.
+
+### Diagnosis / root cause
+Not proven. By the time the VM was looked at, Firefox had exited by itself and no window showed. The profile's prefs held
+`browser.download.panel.shown = true`: Firefox's downloads panel had opened after the exports. The hypothesis is that with the
+panel open, the runner's Alt+F4 closed the panel and not the window. Against it: the Gemini cell before it, also with a
+download, quit in 0.2 s.
+
+### Fix
+`user_pref("browser.download.alwaysOpenPanel", false);` in that profile's `user.js` (the orchestrator's). The owner's rule:
+a VM setting is a guess until a run shows it.
+
+### Results & verification
+`session-2026-12-04T1155`: all five Navi Linux Firefox cells closed 0.1 to 0.4 s after Alt+F4, each with its export saved.
+One run; the cause stays a hypothesis.
+
+## RESOLVED — The export-file helper answered nothing on Navi Windows: PowerShell bound `-Seen -` as a parameter token
+
+**Phase:** lab #79 | **Severity:** Low (caught by a real-VM smoke test before merge) | **Status:** Resolved **Date
+resolved:** 2026-12-03
+
+### Symptom
+On Navi Windows, the helper's clock mode answered; every list call returned `helper-no-answer`.
+
+### Diagnosis / root cause
+PowerShell binds an argument written `-Seen -` (the "nothing remembered" value) as a parameter token with an empty name and
+throws `PSArgumentException`. The unit tests could not see it: there is no PowerShell on the Mac, and the `.ps1` had never
+run anywhere.
+
+### Fix
+Every Windows argument is passed in colon form (`-Mode:list -Since:<s> -Seen:-`), with a test that no argument token is a
+bare dash or starts with one.
+
+### Results & verification
+Re-run on Navi Windows: an empty folder gave `saved:false`; a 12-byte test file gave `saved:true, bytes:12` (the file was then
+removed).
+
+## OPEN — Windows Edge on Claude gave no report for 19 minutes, then did not quit (`session-2026-12-03T1820`)
+
+**Phase:** item E part 1 | **Severity:** Medium (the session stopped; 19 cells not visited) | **Status:** Open (not
+recurred)
+
+### Symptom
+`naviwin-edge-claude`: "no report — 1 page claimed (the checks page), none reported; 1141 s NOT-QUIT". The receiver log showed
+Navi starting 5 s after the loader asked (usually under 1 s). By the time the VM was looked at, Edge had exited and no window
+showed.
+
+### Diagnosis / root cause
+Not established. The Mac (16 GB memory) was under heavy pressure: swap grew from about 9.8 GB to 12.5 GB during the session,
+and a helper lane ran a 3-minute headless Chromium unit test inside that window. Windows' error events at that time were
+Microsoft Store update scans, not Edge. Edge on Claude had passed before, and Claude passed that day in the other four
+browsers.
+
+### Solutions considered / fix
+No code change. Every lane's browser runs were paused for the following sessions ("every VM off, no test browser and no lane
+run on the Mac" became the owner's rule before a session).
+
+### Results & verification
+`session-2026-12-04T0253`: Edge on Claude passed in 49 s. It has not recurred.
+
+## OPEN (part 2) — The frozen jump on Claude ends above the view in three browsers, the same with the old checker
+
+**Phase:** item E part 1 | **Severity:** Low (the jump check is uncalibrated; no job) | **Status:** Open, moved to item E
+part 2 by the owner
+
+### Symptom
+`session-2026-12-04T0253` and `T1155`: `jump.q1-from-bottom` failed on Claude in both Linux browsers with the target at
+`top=-264` (viewport 763 Chromium, 708 Firefox), and in Windows Edge at −285 px. The same Linux cells had passed on
+2026-12-01 at +93 px.
+
+### Diagnosis / root cause
+The new checker adds a settled wait before the frozen four, so it was the first suspect. The owner's rule: if it fails again,
+rerun with the checker as it was (`8c0b0c7`, no settled wait). `session-2026-12-04T1328` ran the two Linux Claude cells with
+that logic swapped in for one `--cells` run (then restored and verified identical): −264 px in both. Both checkers fail, so
+the cause is Claude's page or Navi, not the wait. A standing bookmark on Linux Claude failed the same way (Navi's row click
+did not bring question 2 on screen).
+
+### Results & verification
+Open. The check stays uncalibrated; its rows were not re-seeded, so the result keeps showing as a change.
+
+## RESOLVED — Two temporary bookmark cards were left on Linux ChatGPT: Navi's index text holds one character more on Linux
+
+**Phase:** item E group 3 (lab #81, #87) | **Severity:** Medium (a test card left in the owner's chat; the safety rule
+worked) | **Status:** Resolved **Date resolved:** 2026-12-06
+
+### Symptom
+`session-2026-12-04T1155`, Navi Linux Chromium and Firefox on ChatGPT: "not judged: the answer bookmark's card is not
+certainly the checker's"; the Bookmarks panel held four cards where cleanup expected three, and "Q#3" and "Answer to Q#3"
+stayed behind.
+
+### Diagnosis / root cause
+On ChatGPT, Navi's card shows the answer text from Navi's index, built from ChatGPT's conversation JSON, not from the page.
+On the Linux browsers that JSON holds one character per answer the page does not show (Mac and Windows texts are equal;
+every Linux page capture since 2026-11-19 lacks an attribute the others carry). The short third answer is 20 characters, so
+the whole 21-character card fell inside the checker's 30-character comparison window and matched nothing; for the second
+answer the extra character fell past the window and it still matched. The checker's own comment claimed it compared "the
+preview as Navi reads it"; it compared the stored preview, not what the card shows.
+
+### Solutions considered
+Each was the orchestrator's decision; five local Codex rounds and GitHub's Codex. Every new test was red on the commit
+before.
+- **Compare letters, digits and spaces only:** Codex constructed two different replies differing by one operator that tie, so
+  cleanup could delete a user's card; and page text joins nodes without spaces while the card puts spaces between blocks.
+- **Remove all whitespace and invisible characters, allow exactly one extra character:** a substitution at an answer's end
+  still left a substring that tied.
+- **Claim only when the target message's own Navi flag reads lit after the click** (kept): text is a weak identity.
+- **A guard over the first 12 letters:** blocked every answer add on the Claude mock, whose answers open alike. Replaced by a
+  30-character window (at least 12).
+- **Read Navi's key from the card:** impossible: the card (`div.acn-bk`) carries no record id; only the flag holds the key.
+
+### Fix
+The claim rests on the lit target flag, the new last card, the counts and the label (DEC-068). The page text is compared in
+both forms, as rendered and through Navi's own markdown line rules (`_mdVisible`, mirrored with a test keeping them equal), so
+a list marker one side drops still ties. The flag must read unlit twice, 1 s apart, before a cleanup click. The two cards were
+removed by hand through Navi's panel (an armed `load.ok`-only load in both Linux browsers).
+
+### Results & verification
+- Checker suites 58/58 in Chromium, Firefox and WebKit; red before on 12 of 194 text assertions.
+- The two-cell live run `session-2026-12-06T1039` (Linux ChatGPT): both bookmark adds passed, and cleanup removed the
+  checker's three temporary cards and kept the standing pair.
+
+## RESOLVED — A chat's words reached disk: the loader record kept Perplexity's `/search/` slug, which is built from the question
+
+**Phase:** the long chat's read-back (lab #89) | **Severity:** Medium (privacy rule) | **Status:** Resolved **Date
+resolved:** 2026-12-06
+
+### Symptom
+Codex's round 2 of the read-back: `<cell>.loader.json` held the page path, and a Perplexity `/search/<slug>` slug is made from
+the question's own words. The re-sign-in preview also kept each id's first four characters in `summary.md`, `session.json`
+and Discord.
+
+### Diagnosis / root cause
+The receiver stored the path the installed shell and loader send with each ask, as it arrived. Later rounds found the same
+class elsewhere:
+- a refused capture's findings kept scan literals;
+- the selector census copied a chat-authored `language-<word>` class;
+- a 200-character cap cut a slug before the scrub ran;
+- check details bypassed the path scrub.
+
+### Solutions considered
+- **Pages send only a SHA-256 of their path:** rejected (needs a new installed shell and loader and a reinstall in seven
+  browsers; SubtleCrypto in Tampermonkey on the live sites unmeasured).
+- **Scrub at the receiver; store only the path's shape** (chosen, DEC-069).
+
+### Fix
+`lib/chat-path.js`: every stored record keeps the path's shape and whether the page was on the armed chat. Free text is
+scrubbed from its raw value, then cut. No answer carries the armed path. This applies in every session.
+
+### Results & verification
+The read-back specs 68/68 in each of Chromium, Firefox and WebKit on the PR's head; the installed shell and loader unchanged (checked by hash); no reinstall.
+
+## RESOLVED — 103 unit tests failed on lab main: pins and anchors reviewed for older Navi versions
+
+**Phase:** the owner's item 7 (lab #91) | **Severity:** Medium (a red suite hides new failures) | **Status:** Resolved
+**Date resolved:** 2026-12-06
+
+### Symptom
+The full unit suite on lab main `52f114b`: 103 failing tests.
+
+### Diagnosis / root cause
+Grouped by cause before any change (the orchestrator's method):
+- 61: the admin build's anchors were reviewed for v12.21 while the public build is v12.22, so every admin-build path read
+  "blocked:admin-build";
+- 18: tests pinned to v12.19, v12.20 or v12.21;
+- 14: selector overrides reviewed for v12.19;
+- 4: the fix-loop simulation's version check;
+- 6: other, among them one regression from lab #88 (a fixture lacking the router's visit row).
+
+### Solutions considered
+A test may be removed only if what it checks no longer exists; no test is weakened; nothing read-first is touched.
+
+### Fix
+- Re-pinned the admin anchors after reading the v12.22 diff (`build-admin.js --repin`; all 15 plants apply exactly once,
+  and the admin build is byte-identical to the one a session builds).
+- Reviewed all 37 overrides and regenerated the inventory.
+- Tests that need "main + 1" now derive the version at run time.
+- The reviews found two tests that passed with none of their assertions run, and fixed them.
+
+### Results & verification
+2,387 passed, 0 failed; GitHub's Codex clean twice (lab #91).
+
+## RESOLVED — One integration test red on main after two PRs met: its stand-in answered only the frozen four
+
+**Phase:** the owner's item 3 (lab #93) | **Severity:** Low | **Status:** Resolved **Date resolved:** 2026-12-11
+
+### Symptom
+The full suite on lab main `ebdb609`: 2,469 passed, 1 failed. `unit-integration-phase34`'s fix-check test ended "stuck",
+not "ready to merge": "the full run has 1120 check results not judged".
+
+### Diagnosis / root cause
+Lab #90 makes a fix check's loads run every calibrated check. The test runs on Experiment 1's baseline fixture, which listed
+only the jump check as uncalibrated, so every new check counted as calibrated and went into each load (32 per load). The
+test's stand-in receiver answered only the frozen four.
+
+### Solutions considered / fix
+- Make the stand-in answer every armed check by the real checker's rules: a check of another site is skipped; a missing
+  position is not judged; a frozen check not asked for is not run.
+- Give the test the tracked baseline's uncalibrated list.
+- Two local Codex rounds caught two ways the first stand-in was looser than the checker; both were fixed.
+
+### Results & verification
+14/14 on `301c235`; GitHub's Codex clean twice (lab #93).
+
+## RESOLVED — Tampermonkey's changelog tab opened over the armed page in all three Firefoxes, mid-session
+
+**Phase:** the first session with `--dispatch` | **Severity:** Medium (one load judged behind it) | **Status:** Resolved
+(setting changed; a guess until a session shows it) **Date resolved:** 2026-12-13
+
+### Symptom
+`session-2026-12-12T1846`: in each Firefox (Navi Mac, Navi Windows, Navi Linux), about two minutes after the browser opened,
+during its second site load, Tampermonkey's changelog tab (`version=5.5.1 … updated=true`) opened in front of the Claude tab.
+The owner saw it on the VM screen. The page carries advert boxes ("Go to Install Page", "Download …"). In Navi Mac the tab
+covered the load long enough that its jump read `skip` and two other checks changed.
+
+### Diagnosis / root cause
+Tampermonkey updated itself from 5.5.0 to 5.5.1, and its setting Appearance > "Show update notification" was "Open
+changelog" in every Tampermonkey browser.
+
+### Solutions considered
+- **Close it each time by hand:** done in that session, on the owner's word: "whenever you see those, install tampermonkey
+  and update to latest version and move on. save it in the doc in repo". The tab was closed and the adverts never clicked.
+- **Turn the notification off at its source** (the owner, the next day).
+
+### Fix
+"Show update notification: Disabled" in all seven Tampermonkey browsers, each read back after the reload; the protocol in
+runbook 10.34. The install tool's `--setting` could not do it: it read the options page's "Support development" dialog
+fields as the row's value and does not answer the reload confirm, so the orchestrator clicked each step and read it back.
+
+### Results & verification
+Every boot check and all 8 pre-checks passed afterwards. A guess until a session shows it (the owner's words); the owner's
+first daily session had no stop.
+
+## RESOLVED (a guess until a session shows it) — Windows Chrome's "Set Google Chrome as your default browser" dialog over its pre-check page
+
+**Phase:** the first session with `--dispatch` | **Severity:** Low | **Status:** Resolved by policy **Date resolved:**
+2026-12-13
+
+### Symptom
+`session-2026-12-12T1846`, Navi Windows Chrome's pre-check: the dialog covered the page (answered "Set later" by hand).
+
+### Fix
+Machine policies, written beside the existing ones (the VM user is an administrator):
+- Chrome: `DefaultBrowserSettingEnabled = 0`;
+- Edge: `DefaultBrowserSettingEnabled = 0` and `DefaultBrowserSettingsCampaignEnabled = 0`.
+
+Chrome and Edge may now show "Managed by your organization". Navi Linux Chromium's "isn't your default browser" bar was left
+as it is (56 px of the page area; a backlog line).
+
+### Results & verification
+All 8 pre-checks passed afterwards; not yet shown by a session directly.
+
+## RESOLVED — The export files piled up in the VMs' Downloads (57, 53 and 35); Safari numbers its copies with a hyphen
+
+**Phase:** lab #95 | **Severity:** Low | **Status:** Resolved **Date resolved:** 2026-12-13
+
+### Symptom
+Every export load saves one `conversation-export*.md`, and the files stayed:
+- Navi Mac 57 (Chrome ` (1)` to ` (22)`, Firefox `(1)` to `(20)`, Safari `-2` to `-15`, and the plain name);
+- Navi Windows 53;
+- Navi Linux 35.
+
+### Diagnosis / root cause
+The download check was built list-only. The first delete step was dropped in review because it could reach past the folder.
+Clearing stayed a backlog line, done by hand.
+
+### Solutions considered
+- **Delete in the listing helper:** dropped (it could reach too far).
+- **A separate narrow helper at each stage's end** (chosen; DEC-072).
+- **Three local Codex rounds** hardened it against races: two with critical findings, the third without.
+
+### Fix
+`export-clear.sh` and `naviwin-export-clear.ps1`, called after the stage's last browser closed and before the VM shuts down.
+They remove only regular files of the export form directly in the browsers' folder, outright, and remove nothing if anything
+is unexpected. The listing before the first removal measured Safari's hyphen: the code had a space and would have removed
+none of Safari's copies, so the form was corrected before anything was deleted.
+
+### Results & verification
+- In each real VM: by hand once, 57, 53 and 35 removed; every refusal tried removed nothing; the stage end removed the
+  planted files.
+- No VM's Trash or Recycle Bin held any of these files.
+- The owner's first daily session removed 18, 15 and 12, none left.
+- Full unit suite 2,484/0.
+
+## RESOLVED — Discord said "0 with every check passing" on a clean session: short chats' long-chat checks counted against every cell
+
+**Phase:** lab #96 | **Severity:** Low (a misleading count) | **Status:** Resolved **Date resolved:** 2026-12-13
+
+### Symptom
+`session-2026-12-12T1846`: "Cells: 40 of 40 accepted (0 with every check passing)" with no new and no known failure; the
+progress grid showed "+J" in every cell.
+
+### Diagnosis / root cause
+`everyCheckPasses` (session.js) and the grid's mark counted every "not judged" against a cell. On the three-question chats
+every cell carries such reasons. Counted across the 40 cells:
+- "needs a long chat": 40 each for six checks;
+- "nothing to move": 32 or 33 per jump check;
+- "this page's jumps cannot be judged (nothing to move)": 33 per card and search jump.
+
+### Solutions considered
+- **Count "needs a long chat" only:** still 0 of 40, because of the jump group's "nothing to move".
+- **Also count "no scroller found" as not applicable:** rejected. It came from Grok alone, in six browsers, while every
+  other site found its scroller on the same chats.
+- **A skip counts as fine only when worded "skipped: …"** (round 1): it would have counted a fix check's planned-out checks
+  against its rows (round 2). Replaced by counting only run-time skips against a cell.
+
+### Fix
+`pipeline/lib/applicable.js` and the row's `chatKind` (DEC-067 rule 7). The grid shows "NJ" for a not-judged or
+not-comparable row.
+
+### Results & verification
+- Under the rule, the 2026-12-12 session would read 27 of 40; the other 13 hold real findings.
+- The owner's first daily session read 30 of 40.
+- Two local Codex rounds; GitHub's Codex clean twice.
+
 ## THE LIVE TEST SYSTEM (DEC-065, private lab repo) — Stage 0 and Experiment 1 on this Mac and its three VMs: what the next 18 entries share (2026-11-12 to 2026-11-19; the v12.21 Grok entry, from the pipeline's regular sessions of 2026-11-30, is filed beside v12.20's)
 
 **What this work is.** The owner's live test system for Navi (the navigator): the public navigator, a checker

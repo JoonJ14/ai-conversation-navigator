@@ -4,6 +4,90 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ---
 
+## [The Live Test System, December: 29 New Live Checks, the Loops Switched On, the Owner's Daily Session, the Export Files Cleared, and `docs/SYSTEM.md` (no userscript change)] — 2026-12-02 to 2026-12-13
+
+**Private repo:** `ai-conversation-navigator-private-lab`, lab PRs #77 to #97 (main `a298ea7` … `4665ca6`) | **Public:**
+PRs #115 (`6a35fc8`, ROADMAP 23-25) and #116 (`2c134e1`, ROADMAP item 5, TESTING.md, ROADMAP 26-28), docs only | **The
+userscript is unchanged** (v12.22, `63624b7e…`). Decisions: DEC-067 to DEC-073. Problems and their debugging:
+TROUBLESHOOTING's "live test system, December 2026" block. The system as built: the lab's `docs/SYSTEM.md`.
+
+### Problem
+- **The four frozen live checks proved little.** They showed that Navi loads, Navigate counts, one jump lands and one bookmark
+  is made, and nothing about Navigate's order and numbers, the meter, the jumps, bookmarks, Search or the export (the owner's
+  item E).
+- **The fix loops only ran when the orchestrator started a session with `--dispatch`.** The owner did not yet start the daily
+  session.
+- **Export files piled up** in the VMs' Downloads folders.
+- **No single document said what the system is today.** The runbook and DEC-065 had grown into chronological records.
+
+### What was built (lab PRs)
+- **Item E part 1: 29 new checks in four groups** (DEC-067):
+  - **Group 1, #77:** the groundwork, with the results `not-judged` and `cannot-see`, per-chat positions and words, and a
+    settled wait (60 s cap, 90 s on Gemini). Plus `nav.order-all`, `nav.numbers`, `nav.status-honest`, `ctx.model-window`
+    (Claude) and `ctx.present`.
+  - **Group 4, #78:** Search (`search.marker`, the answer, question and shared words, `search.jump`) and `exp.full-toast`,
+    with an objection hook and a page watcher during action windows.
+  - **Group 2, #80:** a one-jump engine (`jumpOnce`, `landedPlace`, `jumpVerdictOf`) and the jump group (`jump.rule-first`,
+    last, early, seventh, middle, verdict, no-fail-toast).
+  - **Group 3, #81:** flags, standing bookmarks in a private ledger, add and number checks, cards and card jumps, and a
+    clean delete. The checker never removes a card it cannot prove is its own (DEC-068).
+  - **Rules for every group:** each check's test was red first; the frozen four stayed byte for byte; every new check
+    started uncalibrated.
+- **#79:** the export file is read from the VM before each close (information only). It fixed Safari's "download in
+  progress" quit (DEC-070).
+- **Follow-ups:**
+  - **#83:** a baseline history line for the frozen four.
+  - **#84:** a stored copy carries its chat's config, so GitHub's CI judges without the private chat list.
+  - **#85:** the loops' CI reads cannot-see and not-judged.
+  - **#86:** the long chats' 40 questions and their paste page.
+  - **#87:** the answer-card tie: Navi's index text holds one more character on Linux ChatGPT.
+  - **#88:** the short-chat rotation, once long chats join (11 loads per site per session), and fix checks only from one
+    chat-list snapshot.
+  - **#89:** the long chat's read-back, numbers only. A chat's address lives only in the receiver's memory (DEC-069).
+- **#91:** the unit suite green on main (103 failures from pins and anchors of older versions).
+- **#90 and #92:** a calibrated new check goes job → loop → live fix check, with a per-site `fullRun` count. Then the seven
+  calibrated checks left the uncalibrated list, with 240 pass rows from `session-2026-12-04T1155` (the baseline holds 400
+  rows; 10 of the 33 checks are calibrated).
+- **#93:** one integration test's stand-in answers every armed check.
+- **#94:** the owner's daily command (runbook 10.33), the pop-up protocol (10.34), and the rule "a new Navi feature ships with
+  its check in the same PR".
+- **#95:** the export files are removed at each stage's end, narrowly, by their own helpers (DEC-072):
+  - Unix: `O_NOFOLLOW` through the folder's descriptor, with the link count checked after each unlink;
+  - Windows: a handle checked by file id and final path, then marked for deletion;
+  - Safari's hyphenated copies were measured before any removal.
+- **#96:** on a short chat, the checks that need a long chat count as not applicable in the Discord count and the grid
+  (`pipeline/lib/applicable.js`). A run-time skip counts against a cell; a not-judged row shows "NJ".
+- **#97:** `docs/SYSTEM.md`, the system as built, checked statement by statement against the code. Runbook 10.34 became a
+  table of every pop-up seen in a VM (DEC-073).
+- **VM settings** (no code reads them; a guess until a session shows them):
+  - Safari: downloads allowed on every site;
+  - Navi Linux Firefox: `browser.download.alwaysOpenPanel` false;
+  - Tampermonkey, all seven browsers: "Show update notification: Disabled";
+  - Navi Windows Chrome and Edge: `DefaultBrowserSettingEnabled = 0` (machine policy).
+
+### Results
+- **`session-2026-12-04T1155`** (all four groups): 40 of 40 accepted, 5 recorder loads, the export saved in all 40, 86 min.
+  Loads took 69 to 119 s, and the settled wait 2.9 to 9.0 s (median 4.2 s).
+- **`session-2026-12-12T1846`**, the first with `--dispatch` (the owner's go): 8 of 8 pre-checks, 40 of 40 accepted, no new
+  failure, no job, 92 min. Four trips, each handled by hand and then by a setting: Tampermonkey's changelog tab in three
+  Firefoxes, and Windows Chrome's default-browser dialog.
+- **`session-2026-12-13T0500`, the owner's first own daily session:** 8 of 8, 40 of 40 accepted (30 with every check
+  passing), no new failure, no job. The export files were cleared in all three VMs (18, 15 and 12, none left).
+- **Unit suite:** 2,484 passed, 0 failed (lab #95's head). Every lab PR had its local Codex rounds and GitHub's Codex clean
+  twice; the read-first ones (#85, #90) were merged only after Claude in chat's read.
+
+### Known limitations and follow-ups
+- **23 of the 33 checks are uncalibrated.** Those that need a long chat are not judged anywhere until the long chats join
+  (item E part 2).
+- **Grok:** "no scroller found" in six browsers, and its first-row jump fails. **Claude:** the frozen jump ends above the view
+  in Edge and both Linux browsers, the same with the old checker (open, part 2).
+- **The live fix check still waits for a go typed by hand.** The owner's plan for the next session (the lab's HANDOFF, in the
+  owner's words; nothing built): it starts by itself after GitHub's Codex is clean twice, under a session's start checks, and
+  a loop can finish overnight.
+- **Six VM settings are not read by any code.** Nothing sees a tab opened in front of the armed page during a load.
+
+---
+
 ## [12.22 — Claude: Fable 5.2's 1M Context Window in the Meter] — 2026-12-02
 
 **Change:** `CLAUDE_CTX_BY_MODEL` gives `claude-fable-5-2` 1M tokens and `CLAUDE_MODEL_NAMES` names it "Fable 5.2";

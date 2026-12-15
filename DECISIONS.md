@@ -5284,6 +5284,9 @@ proves a change is needed, which would stop for the owner (spec). **Replaces** t
 spec)" placeholder in ROADMAP and the 2026-11-12 handoff's "spec 1, a built-in self-test", which the owner rejected.
 
 ### Where this stands (2026-11-24, about 07:15Z; Phases 2 to 4 built and proven in the simulator; the first session of Phase 2 run on the five real sites on 2026-11-21 with no copy stored, its fixes since landed; the pipeline in the private lab repo's main since 2026-11-23, lab PRs #1 to #8 merged in order; the broker installed, in dry run; the owner home again): read this first
+**Since 2026-12-13 the system as built is described in the private lab's `docs/SYSTEM.md` (DEC-073); the decisions of
+December 2026 are DEC-067 to DEC-073.** This block was last brought up to date on 2026-11-24 and stays as the record.
+
 This DEC is a running, chronological record (each section dated; corrections stay next to what they correct, both
 results kept). This block and the last sections are the current state.
 - **Status:** Experiment 1 is complete (2026-11-19 02:08Z): **40 of 40 page loads accepted**, signed in to the test
@@ -12033,3 +12036,343 @@ visible.
   markers keep the log to one comment per event.
 - **The re-run is not skipped for a superseded PR run** (a newer push already running): it costs runner time, not
   correctness.
+
+---
+
+## DEC-067: A New Live Check Says "Not Judged" When the Chat Cannot Show It, Starts Uncalibrated, and Counts Only After the Owner's OK (item E part 1, 2026-12-02 to 12-13)
+
+**Date:** 2026-12-02 to 2026-12-13 | **Stage:** the live test system (DEC-065), item E part 1; private lab PRs #77, #78,
+#80, #81, #85, #90, #92, #96 | The userscript is untouched.
+
+### Decision
+1. **29 new checks join the frozen four** (33 in all; the table is in the lab's `docs/SYSTEM.md` section 3): Navigate's
+   order, numbers and honesty about a short list; the context meter (Claude's model and window, the other sites' own form);
+   the jump group; bookmarks (flags, standing bookmarks, adds, numbers, cards, clean deletes); Search; the full export.
+2. **"Not judged" is a result of its own, never a pass or a fail.** A check that needs more of the chat than the chat
+   has says `not judged: needs a long chat` (a missing position, or too few questions); a jump with every question already
+   in view says `not judged: nothing to move`; in the CI on stored copies a live-only check says `cannot-see`.
+3. **No check assumes three questions or a fixed position.** Positions and search words come per chat from the private
+   chat list and travel in the arm only; they are never stored in a report or a record.
+4. **A settled wait comes before the frozen four** (60 s cap, 90 s on Gemini), and the frozen four stay byte for byte.
+5. **Every new check starts uncalibrated** (the baseline's `uncalibratedChecks`). An uncalibrated check is reported but
+   never makes a job; an uncalibrated new check never decides a fix loop's red or green (the loops' CI prints it on a line
+   its parser does not read). The list fails closed: an unreadable baseline counts every new check uncalibrated.
+6. **A check is calibrated only on the owner's word**, by seeding its pass rows from a real session with
+   `pipeline/baseline/propose.js` and removing it from the list. Seven were calibrated this way (the owner, 2026-12-04;
+   moved on 2026-12-10 from `session-2026-12-04T1155`, 240 rows): `nav.order-all`, `nav.numbers`, `nav.status-honest`,
+   `ctx.model-window`, `ctx.present`, `search.marker`, `exp.full-toast`. They were moved only after a calibrated check could
+   go the whole way, job → loop → live fix check (the owner's order: lab #90 first).
+7. **On a short chat, the chat's own limits are not counted against a cell** (lab #96, `pipeline/lib/applicable.js`): in the
+   Discord count "with every check passing" and the progress grid, "needs a long chat", the jump group's "nothing to move" and
+   the card and search jumps' "this page's jumps cannot be judged (nothing to move)" are not applicable. Every other
+   "not judged" still counts, and so does every result on a long chat or on a chat of no known kind. A skip counts as fine as
+   before, except a run-time skip (the deadline, a hidden tab, an objection, the page leaving its path).
+
+### Context
+The four frozen checks (Experiment 1's) prove Navi loads, Navigate counts, one jump lands and one bookmark is made. The
+owner's item E (spec `navi-item-e-part-1-2026-12-02.md`, the owner's own) asked for the features behind them, on the
+three-question chats that exist, before the long chats are made. A check written for three questions would pass trivially
+there, or fail for the chat's sake, and nothing in a result would say which.
+
+### Alternatives considered
+- **Judge every check on the short chats and accept a pass where nothing could fail:** rejected by the owner's spec ("It
+  never reports a pass or a fail"): a jump with nothing to move "passes" without proving anything, and that green would be
+  copied into the baseline.
+- **Count every "not judged" against the cell** (as built until lab #96): honest but useless. The first session with all
+  four groups read "40 of 40 accepted (0 with every check passing)" on a clean run, so the count told the owner nothing.
+  Replaced by rule 7.
+- **Count "no scroller found" as not applicable too:** rejected (the orchestrator's). It came from Grok alone, in six
+  browsers, while the other four sites found their scroller on the same short chats: it points at Grok or the checker, not
+  at the chat's length.
+- **Calibrate the seven at once, on the owner's word of 2026-12-04:** held back by the orchestrator, then ordered by the
+  owner: moving them would have turned the loops' CI red (its `results.js` read only pass or skip) and routed their failures
+  as "no baseline yet". Lab #85 (the CI reads cannot-see and not-judged) and #90 (a calibrated check goes the whole way, and
+  its baseline rows) had to come first.
+
+### Rationale
+A result that cannot be trusted is worse than none: a "not judged" is visible, a false pass is not. Calibration by the
+owner's word, from a real session, keeps the baseline a record of what the owner accepted.
+
+### Key properties
+- A new check's result kinds: pass, fail, skip, not-judged, cannot-see. Only a calibrated check's live fail can start a
+  code-fix job (`pipeline/upkeep/outcomes.js`).
+- The not-applicable rule is information only: the baseline, the router and the jobs never read it.
+- Under it, `session-2026-12-12T1846` would read 27 of 40: the 13 others held real findings (Grok's scroller and jump,
+  Claude's jump in Edge, a cell covered by Tampermonkey's changelog tab, standing bookmarks missing or made that session).
+  The owner's first daily session (`session-2026-12-13T0500`) read 30 of 40.
+
+---
+
+## DEC-068: The Checker Never Removes a Bookmark It Cannot Prove Is Its Own; Ownership Comes From the Target's Lit Flag, Never From Text (2026-12-03 to 12-06)
+
+**Date:** 2026-12-03 to 2026-12-06 | **Stage:** the live test system, item E group 3; lab PRs #81, #87 | The userscript is
+untouched.
+
+### Decision
+The bookmark checks add, read and delete their own cards in the owner's test chats, beside the standing bookmarks and
+anything else saved there. **A card is the checker's own only when, after the checker's click, the target message's own
+Navi flag (`[data-acn-bookmark]`) reads lit, and the new card is the last one** (Navi sorts cards by `createdAt`, so the
+checker's are at the tail), with the counts and the label agreeing. Text is used only to tie, and then in both forms: as
+rendered, and through Navi's own markdown line rules (`_mdVisible`), so a list marker one side drops still ties. Any
+deviation latches cleanup off for the whole load; a card the checker cannot prove is its own stays where it is, and the
+result says so. Standing bookmarks (question 2 and its answer) live in a private ledger on the Mac
+(`local/pipeline/standing-made.json`), so a lost one is a fail of kind `lost`, never quietly recreated.
+
+### Context
+Two temporary cards were left on Linux ChatGPT in both browsers (`session-2026-12-04T1155`): the add was "uncertain" and
+cleanup refused. Root cause: on ChatGPT, Navi's card shows the answer from Navi's index (the conversation JSON), and on the
+Linux browsers that JSON holds one more character per answer than the page shows (every Linux capture since 2026-11-19
+lacks the page attribute the others carry). A 20-character answer fell wholly inside the checker's comparison window and
+matched nothing. Navi v12.22's card carries no record id or key in its DOM (a plain `div.acn-bk`; the key lives only in
+closures and in Navi's own storage, which the checker cannot read); only the flag holds the key.
+
+### Alternatives considered
+- **Match the card's text to the message** (the first design): failed live, for the reason above, and each loosening the
+  reviews tried (letters and digits only, whitespace and invisible characters removed, one extra character allowed) let
+  Codex construct two different replies that tie, so cleanup could delete a user's card. Text is a weak identity.
+- **A guard over the first 12 letters:** blocked every answer add on the Claude mock, whose answers all open with the same
+  12 letters; live answers that open alike would hit it too. Replaced by the 30-character window (at least 12).
+- **Read Navi's key from the card:** impossible without changing Navi, which is frozen for the live test system.
+- **Retry a failed cleanup:** rejected: a retry can remove a bookmark the user made in between.
+
+### Rationale
+The checker runs in the owner's real chats. Leaving a temporary card behind is visible and harmless; deleting a saved
+bookmark is not. Every rule chooses the first.
+
+### Key properties
+- Threat model: during a load nothing but the checker clicks (nobody touches the VMs during a session).
+- The FROZEN block (the four first checks) stays byte for byte; `bm.q1-add-delete` keeps its own result.
+- With a planted "flag never lit" fault, an add reads FAIL after Navi's toast and the card stays: the safe direction.
+
+---
+
+## DEC-069: A Chat's Address Lives Only in the Receiver's Memory; Every Stored Record Keeps Only the Path's Shape (2026-12-05/06)
+
+**Date:** 2026-12-05/06 | **Stage:** the live test system, the long chat's read-back; lab PR #89 | The userscript is
+untouched; **no installed script in the VMs changed**.
+
+### Decision
+The checker shell and the Navi loader send a page's path to the receiver on the Mac, as before. **The raw path stays in
+the receiver's memory only.** Every stored record (the receiver's report and a refused capture's copy of it, the loader's
+record, the re-sign-in preview, `session.json`, `summary.md`, the receiver's log, Discord) keeps only the path's shape
+(`/search/<slug>`, `/chat/<uuid>`, `/app/<16 hex>`, `lib/chat-path.js`) and whether the page was on the armed chat. No
+answer the receiver sends carries the armed path, and a page off the chat's own site (a sign-in host, Google) gets no chat
+identity. Free text in a report (errors, check details, labels) is scrubbed of chat-path ids, slugs and the configured
+words, then cut. The structure census keeps a chat-authored `language-*` class as a fixed word. This holds in every
+session, not only the read-back.
+
+### Context
+Codex's round 2 of the read-back found that the loader saved Perplexity's `/search/` path into `<cell>.loader.json`, and
+Perplexity builds that slug from the question's own words: a chat word on disk, against the owner's privacy rule ("no
+test account, address, secret or chat word in either repo, a report, a load record, session.json, a log or Discord").
+
+### Alternatives considered
+- **Pages send only a SHA-256 of their path** (built by a helper lane, 37 files): rejected by the orchestrator before
+  merge. It needed a new checker shell and Navi loader, a version gate, and a reinstall in all seven Tampermonkey browsers,
+  and SubtleCrypto inside Tampermonkey on the live sites was never measured (plain http to the receiver has none). That is
+  a large, unmeasured change to protect an address that only ever sits in this Mac's memory, which already holds every
+  chat address in the chat list.
+- **Scrub only the read-back's records:** rejected: the same leak existed in regular loads.
+
+### Rationale
+The privacy rule covers what is stored or sent out. Drawing the boundary at the receiver protects every stored record
+with no change inside the VMs.
+
+### Key properties
+- The installed shell and loader are main's, byte for byte (checked by hash before merge).
+- A Perplexity path Navi's adapter rejects keeps the generic shape `/session/<id>`.
+
+---
+
+## DEC-070: Pop-ups in a VM Are Prevented by Settings and Cleared by Hand by One Protocol; Never Clicked Automatically From the Mac (2026-12-03 to 12-13)
+
+**Date:** 2026-12-03 to 2026-12-13 | **Stage:** the live test system; lab PRs #79, #82, #94, #96, #97 (runbook 10.31,
+10.34) | The userscript is untouched.
+
+### Decision
+1. **No automatic click on a browser dialog from the Mac.** A dialog that holds a quit stops the session for the owner,
+   as before (fail closed).
+2. **Each pop-up seen is prevented by a VM setting where one exists:**
+   - Navi Mac Safari: downloads allowed on every site (Settings > Websites > Downloads).
+   - Navi Linux Firefox: `browser.download.alwaysOpenPanel` false.
+   - Tampermonkey, all seven browsers: "Show update notification: Disabled" (it was "Open changelog").
+   - Navi Windows Chrome and Edge: machine policy `DefaultBrowserSettingEnabled = 0`, and Edge's
+     `DefaultBrowserSettingsCampaignEnabled = 0`.
+
+   And the export file is read before the close, so Safari's "A download is in progress" cannot hold the quit.
+3. **One that appears anyway is cleared by hand, by the owner's protocol** (2026-12-12, runbook 10.34):
+   - check first that it is the browser's or Tampermonkey's own page, never an advert on it, never a sign-in, password or
+     payment;
+   - update Tampermonkey if that is what it asks;
+   - close it, move the VM's pointer off the page, and carry on;
+   - one line in the report.
+
+   **A new one** (the owner, 2026-12-13): "clear it, add its row the same day, name it in the report." Runbook 10.34 holds
+   the table of every pop-up seen so far (16 rows) and what handles each.
+4. A setting no code reads is **a guess until a session shows it** (the owner's words), and says so in the runbook.
+
+### Context
+`session-2026-12-03T1808` stopped at its first Safari load: the new export check's download raised Safari's "Do you want to
+allow downloads" prompt, and the close met "A download is in progress … quit?" and answered NOT-QUIT. On 2026-12-12,
+Tampermonkey's update to 5.5.1 opened its changelog tab over the site's tab in all three Firefoxes, mid-session; Windows
+Chrome asked to be the default browser over its pre-check page.
+
+### Alternatives considered
+- **A dialog step that screenshots the VM, recognises the dialog by its text and clicks it.** The owner asked for this
+  on 2026-12-03, seeing Safari's prompts on the VM screen: "If you see any alert messages like that, you need to be able
+  to click it." It was built and reviewed, then removed before merge (the orchestrator's decision on Codex's round 1): a
+  click from the Mac is posted at global screen coordinates and can land in the owner's own window if focus or the window
+  moves, and it takes the Mac's focus, against the owner's rule not to pull focus from the desktop the owner is using.
+  The owner's word of 2026-12-04: "automatic dialog clicking stays held" (a backlog line). To revisit only with a method
+  inside the guest.
+- **Leave the pop-ups and let the session stop:** rejected for the ones a setting prevents; a stop for the owner costs a
+  whole session.
+
+### Rationale
+A setting removes the cause; a click treats it each time and risks the owner's own screen.
+
+### Key properties
+- The boot check reads many VM settings, but not these six: Safari's downloads, Linux Firefox's panel, Tampermonkey's
+  settings, the Windows policies (lab `docs/SYSTEM.md` section 4). If one is lost, nothing says so until it causes a
+  problem.
+- Linux Chromium's "not your default browser" bar is left as it is (56 px of the page area), noted by the display check.
+
+---
+
+## DEC-071: The Loops Are On: the Owner Starts the Daily Session With `--dispatch`; From a Failure to "Ready to Merge" Nothing Waits but the Live Fix Check's Go; the Owner's Merge Is the Only Stop (2026-12-12)
+
+**Date:** 2026-12-12 | **Stage:** the live test system; lab PR #94 (runbook 10.33) | The userscript is untouched.
+
+### Decision
+- **The owner starts the daily session, with one command** (runbook 10.33, lab `docs/SYSTEM.md` section 5):
+  `session.js --dispatch`, after checking every VM is off, nothing else runs, and the Mac stays awake and unlocked for about
+  1.5 hours. The session's start checks refuse anything else by themselves.
+- **With `--dispatch`, each new ci-fix or code-fix job starts a fix loop, one at a time.** The owner (2026-12-12): "From a
+  failure to 'ready to merge' nothing waits for me; my 'merge' is the only stop. Auto-merge stays off."
+- **The code-fix loop still stops at "needs your go" for a live fix check** (`session.js --fix-check <job id>`), started at
+  once by the orchestrator when at work, else by the owner.
+- **Auto-merge stays off:** the broker's merge switch (`automerge.json`) is off for both kinds, and no code turns on
+  GitHub's own auto-merge (the broker refuses the request by name).
+- **Read-first** (Claude in chat reads before merge; the orchestrator never merges them): anything under `.github/`; every
+  file under `pipeline/broker/` or `pipeline/loop/`, installed or not (the owner, 2026-12-10, widened from the installed
+  ones); the loop prompts, settings and `start-loop`; the broker's allow list; the lockfiles. A process rule, not code: the
+  broker enforces only what a loop itself may change.
+- **The long chats no longer gate the loops** (the owner, 2026-12-12): they are a side track.
+- **The review rule for the orchestrator's own PRs** (the owner, 2026-12-04):
+  - local Codex rounds, three normally and at least two;
+  - from round 2, stop at the first round with no critical finding; rounds 4 and 5 only while one remains;
+  - fix the critical findings and those that would change a result on a real site; the rest get a backlog line each;
+  - GitHub's Codex clean twice on the head decides the merge.
+- **A new Navi feature ships with its check in the same PR** (the owner, 2026-12-12; the lab README's rules).
+
+### Context
+The first session with `--dispatch`, `session-2026-12-12T1846` (the orchestrator, on the owner's go): 40 of 40 accepted, no
+new failure, no job. The owner's first own daily session, `session-2026-12-13T0500`: 40 of 40, no job.
+
+### Alternatives considered
+- **Wait for the long chats before switching the loops on** (the plan until 2026-12-12): dropped by the owner; nothing in
+  the loops needs them.
+- **Turn the broker's merge switch on for green code fixes:** not chosen: the owner's merge stays the only stop.
+
+### Rationale
+The pipeline had been proven end to end twice (v12.20 and v12.21); the remaining step to daily use was the owner starting it.
+
+### Key properties
+- The next session's planned change is recorded in the lab's HANDOFF in the owner's words, and nothing is built for it:
+  - the code-fix loop's order becomes: the fix, red then green in CI, GitHub's Codex clean twice, then a live fix check that
+    starts by itself with no "needs your go", under a session's start checks and the 48-load rule;
+  - Discord warns as it starts; the loop then updates the docs in the same PR;
+  - a loop should be able to finish overnight.
+
+---
+
+## DEC-072: The Export Files Are Removed at Each Stage's End, Narrowly, by Their Own Helper; Another Process Racing It Is Out of the Threat Model (2026-12-12/13)
+
+**Date:** 2026-12-12/13 | **Stage:** the live test system; lab PR #95 (runbook 10.35) | The userscript is untouched.
+
+### Decision
+At the end of each stage, after that VM's last browser has closed (the boot check's process read finds none running and
+none it cannot tell about) and before the VM shuts down, the session removes the export files from that VM's Downloads
+folder, by the owner's rules (2026-12-12):
+- **only regular files directly inside the browsers' download folder;** never a link, never a subfolder;
+- **only `conversation-export.md` and the numbered copies this VM's browsers make:**
+  - Chrome, Edge and Chromium ` (1)` to ` (100)`;
+  - Firefox `(1)` to `(9999)`;
+  - Safari `-2` to `-9999` on Navi Mac only;
+- **removed outright,** never moved to the Trash, the Trash never read or emptied;
+- **anything named like an export that is not of that form or not a regular file, or a folder not as expected, removes
+  nothing,** and the summary says why.
+
+The summary says per VM how many were removed and that none is left: "none left" only when the folder was read again
+afterwards.
+
+### How it is built
+- **Its own helpers:** `pipeline/vm/export-clear.sh` for Navi Mac and Navi Linux, `naviwin-export-clear.ps1` for Navi
+  Windows. The listing helper `export-file` stays read-only.
+- **The folder:** only the browsers' own (Linux: `xdg-user-dir DOWNLOAD` as it answers, with exit 0; Windows: the
+  Downloads known folder as a drive-letter path). Never a fall back to another folder, never a Trash folder, no link on its
+  path.
+- **On macOS and Linux:**
+  - the folder is opened component by component with `O_NOFOLLOW` and used through that one descriptor;
+  - each file is opened with `O_NOFOLLOW` and checked by device and inode, with its exact name still listed;
+  - it is unlinked, and its link count must have dropped by one;
+  - the folder is re-opened before each removal and after the last.
+- **On Windows:** each file is opened as itself (`FILE_FLAG_OPEN_REPARSE_POINT`, no delete sharing), checked by volume,
+  file index and final path, and marked for deletion through that same handle (`SetFileInformationByHandle`,
+  `FileDispositionInfo`). The folder handle is held for the whole run.
+
+### Alternatives considered
+- **Delete in the listing helper** (built 2026-12-03, removed before merge): Codex's rounds showed it could reach past the
+  folder (a linked folder, a race between checking and reopening it). The owner: "The earlier delete step was dropped
+  because it could reach too far."
+- **Make every race impossible:** rejected as the goal (the orchestrator's decision on Codex's round 2). A process that
+  could swap files inside the VM user's Downloads during the call already has the same rights as the helper and could
+  remove those files itself, and at a stage's end no browser runs in the VM. The cheap protections went in anyway.
+  - The one residual: a name swapped for a link between the check and the unlink. The unlink then removes that link entry,
+    never its target, and the call says "changed".
+- **Measured before writing the names, which caught a bug:** the listing before the first removal showed Safari numbers its
+  copies with a hyphen, `conversation-export-2.md`. The code had a space, and would have removed none of Safari's copies.
+
+### Key properties
+- Run on each real VM before merge. By hand once: Navi Mac 57, Navi Windows 53, Navi Linux 35 removed. The stage end
+  removed the planted files in each VM.
+- No VM's Trash or Recycle Bin held any of these files.
+- The owner's first daily session removed 18, 15 and 12, none left.
+
+---
+
+## DEC-073: The Lab's `docs/SYSTEM.md` Is the Record of the System as Built; the Runbook and DEC-065 Are Its History (2026-12-13)
+
+**Date:** 2026-12-13 | **Stage:** the live test system; lab PR #97, public PR #116
+
+### Decision
+The lab's `docs/SYSTEM.md` (about 370 lines) describes the system as it is built today. It has no history, dates or PR
+numbers, and names no account, address, chat word or secret. It covers:
+- the whole flow on one page;
+- each piece: what it is, where it lives, what starts it, what it reads and writes;
+- the 33 checks;
+- the VMs and every setting depended on, marked "read by code" or not;
+- the owner's commands;
+- the rules the code enforces and where;
+- where state lives;
+- the known gaps.
+
+It is the place to start: the lab README and the runbook point to it, and the lab's HANDOFF names it first. The runbook
+stays as the history and the detail SYSTEM.md links to. So does this file's DEC-065, a chronological record last brought
+up to date on 2026-11-24.
+
+### How it was checked
+- Three read-only agents gathered the facts with file and line.
+- A separate fresh agent then checked every statement against the code and the installed files: 15 statements were wrong
+  and were corrected; 6 could not be confirmed and are reworded or marked "not confirmed"; 5 missing items were added.
+
+### Alternatives considered
+- **Bring DEC-065's "Where this stands" block up to date instead:** rejected. It is already a very long, dated record, and
+  an as-built description needs to be readable top to bottom in one sitting, then corrected as the code changes.
+
+### Key properties
+- Things SYSTEM.md made explicit that are easy to get wrong:
+  - the read-first list is a process rule, not code;
+  - the broker accepts "needs your go" on one clean Codex answer and requires the second only at "ready to merge";
+  - the frozen jump check is uncalibrated in the baseline, yet the loops' CI still counts it (it never makes a job);
+  - a fix check skips the session's public-checkout, lab-at-main and CI start checks.
