@@ -150,6 +150,13 @@ use literal characters.
 - **DOM observation resilience** — use MutationObserver patterns for SPA-aware re-scanning; never assume DOM is static
 - **`exportFunction()` for replaced globals** — when assigning a function to `unsafeWindow.*` or built-in objects (`history.pushState`, etc.), always wrap with `exportFunction()` on Firefox. Page JS may call `.bind()` on these, and Firefox blocks cross-compartment `.bind()`. Pattern: `if (typeof exportFunction === 'function') { target.fn = exportFunction(proxy, target); } else { target.fn = proxy; }` — see DEC-019. **Critical caveat:** `exportFunction()` only works for functions whose return values the page does NOT inspect (like `pushState` which returns `undefined`). For functions that return values the page uses (like `fetch` returning `Promise<Response>`), the sandbox taints the return pipeline and there is no fix — skip interception on Firefox entirely. See DEC-020.
 
+## Live Checks (the private lab)
+
+- **A new Navi feature ships with a live check, and the check goes in the private lab in the same piece of work. No
+  test code comes into this repo** (owner, 2026-12-15). The agent's reading: this concerns the live check's own code; this
+  repo's Playwright tests and mock pages are kept as before. What the live test system is: ROADMAP item 5, TESTING.md,
+  DEC-065 and DEC-067 to DEC-073.
+
 ## Documentation Rules
 
 - **CLAUDE.md lines state rules, with no version tags or mechanism details, so they cannot go stale** (owner,

@@ -1870,6 +1870,22 @@ All platform-specific data is consolidated into a single `PLATFORMS` registry. A
     owner, 2026-12-13).** The context meter's table of models and their windows is kept by hand and fell behind once already
     (Claude's Fable 5.2, found by the owner's smoke check, fixed in v12.22). What is wanted: a way to see which models each site
     offers, so a model the table lacks is noticed. Not designed.
+29. **Claude: Navi's jump to question 1 ends above the view — found by the live checks, not yet confirmed as a Navi bug (the
+    owner, 2026-12-15).** The lab's frozen jump check (`jump.q1-from-bottom`, uncalibrated) found question 1's top at −264 px
+    in both Linux browsers and at −285 px in Windows Edge (sessions of 2026-12-04, v12.22). The same Linux cells passed on
+    2026-12-01 at +93 px. The checker as it was before its settled wait gives the same −264 px, so the cause is Claude's page
+    or Navi, not the checker's wait. In the same Linux cells, Navi's row click did not bring question 2 on screen. Held for
+    the lab's item E part 2 (jump calibration) by the owner; TROUBLESHOOTING's December block has the detail.
+30. **Claude: the full export counts one entry too many after an interrupted answer — found by the live checks, not yet
+    confirmed as a Navi bug (the owner, 2026-12-15).** Found while building the lab's export check (`exp.full-toast`), on its
+    Claude mock, v12.22; not yet seen on a live chat. `_exportFromIndex` counts every entry of the conversation's path
+    (`path.length`), including an assistant entry with no `stop_reason` that Claude does not render (only the last entry is
+    tested for one, as mid-generation). The mock opens with such an entry, so the count reads 7 for 3 questions and 3
+    answers; a live chat with an interrupted answer would read 2N + 1.
+31. **Grok: "no scroller found" — found by the live checks, not yet confirmed as a Navi bug (the owner, 2026-12-15).** On the
+    lab's short test chats, Grok's jump checks found no scrollable container in six of the eight browsers, so Grok's jumps
+    cannot be judged there; the other four sites found theirs on the same chats. It may be Grok's markup, Navi's scroller
+    lookup or the checker's own. Grok's frozen jump also still fails (−144 px in three browsers; item 17).
 
 ---
 
