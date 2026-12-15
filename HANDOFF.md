@@ -22,7 +22,7 @@ GitHub's Codex is clean twice, and a loop can finish overnight). The plan is in 
   - TROUBLESHOOTING's "live test system, December 2026" block (14 entries);
   - DEC-067 to DEC-073, and a pointer at the top of DEC-065's "Where this stands";
   - this file, with its predecessor archived unchanged;
-  - ROADMAP items 29 to 31 (below) and the live-check rule in `agent_docs/conventions.md`.
+  - ROADMAP items 29 to 32 (below) and the live-check rule in `agent_docs/conventions.md`.
 - **Owner acceptance is unchanged:** one consolidated pass (DEC-062), now on v12.22. `docs/acceptance-checklist.md` has
   steps 38 to 45 for v12.20 to v12.22. The Safari smoke check is owed for v12.22. DEC-031 is unchanged: there was no
   release and no acceptance report.
@@ -73,13 +73,13 @@ Nothing about the test accounts goes in this repo.
 - **#114:** `ci-ok` and `ci-rerun` list a run's jobs 30 per page.
 - **#115:** ROADMAP items 23 to 25: a left-side option, Claude's right-side panel, the "active branch inferred" note.
 - **#116:** ROADMAP item 5 and TESTING.md on the live test system today; ROADMAP items 26 to 28.
-- **#117 (this handoff's PR, open):** the CHANGELOG entry, ROADMAP items 29 to 31, the live-check rule in
+- **#117 (this handoff's PR, open):** the CHANGELOG entry, ROADMAP items 29 to 32, the live-check rule in
   `agent_docs/conventions.md`, the TROUBLESHOOTING block, DEC-067 to DEC-073, this file, and two
   corrections made after the transcript was re-read:
   - DEC-070 now records the owner's ask (2026-12-03) that VM alerts be clickable, and the owner's hold (2026-12-04);
   - a read-back suite count was corrected to the PR's own 68/68.
 
-## Open for Navi (found by the live checks, not yet confirmed as Navi bugs; ROADMAP 29 to 31; held for item E part 2)
+## Open for Navi (not yet confirmed as Navi bugs; ROADMAP 29 to 32; held for item E part 2)
 
 - **Navi's jump to question 1 on Claude ends above the view** in Windows Edge (−285 px) and both Linux browsers (−264 px).
   - It started after 2026-12-01: those Linux cells had passed then at +93 px.
@@ -97,6 +97,9 @@ Nothing about the test accounts goes in this repo.
   - the DOM-scan export writes the bookmark flag glyph;
   - no test opens a Perplexity `/session/` address;
   - ROADMAP item 21's findings.
+- **Claude's pasted text** (seen by the owner, 2026-12-15; ROADMAP 32): Claude's page now shows a paste with its own icon
+  and the label "pasted text". Navigate still shows its first line. The jump, the bookmark flag, Search and the meter are not
+  checked on such a message, and no test chat holds one.
 - **ROADMAP 26:** the userscript header has no update line. What Safari's Userscripts does without one is not confirmed.
 
 ## What comes next
@@ -114,6 +117,7 @@ Nothing about the test accounts goes in this repo.
    - the read-back, then one full session without `--dispatch`;
    - a flaw in the question list is reported at once, before the other four chats are made.
 4. **Item E part 2 needs the long chats:**
+   - each long chat ending with question 41, sent as pasted text only (the owner's plan; ROADMAP 32);
    - calibrating the jump checks, with Claude's and Grok's jumps;
    - the 23 uncalibrated checks;
    - then item G's last part (removing unneeded code).

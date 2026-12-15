@@ -1886,6 +1886,13 @@ All platform-specific data is consolidated into a single `PLATFORMS` registry. A
     lab's short test chats, Grok's jump checks found no scrollable container in six of the eight browsers, so Grok's jumps
     cannot be judged there; the other four sites found theirs on the same chats. It may be Grok's markup, Navi's scroller
     lookup or the checker's own. Grok's frozen jump also still fails (−144 px in three browsers; item 17).
+32. **Claude: a pasted text now shows differently on Claude's page; Navi's handling of it is not checked (the owner,
+    2026-12-15).** On 2026-12-15 the owner saw that Claude's page shows a pasted text differently: its own icon, and the label
+    "pasted text". Navigate still shows the paste's first line for a message sent after the change. Not checked on such a
+    message: the jump to it, its bookmark flag, Search inside it, and the context meter's count. No test chat holds a
+    pasted-text message, so the live checks cannot see this. The owner's plan: each long chat ends with one more message,
+    question 41, sent as pasted text only, and the live checks judge it like any other question (the lab's item E part 2).
+    Not confirmed as a Navi bug.
 
 ---
 
