@@ -4,6 +4,87 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ---
 
+## [12.23 — Claude: Jumps on the Paged History, and the Meter Knows Opus 5.6 and Sonnet 5.6] — 2026-12-29
+
+**PR:** #[[PR]] | **Change:** a Claude jump pages Claude's held-back history in before it runs (`ciJumpToFullPathIndex`
+→ `ciPageHistoryIn`, then the settle loop `ciJumpLoop`); the loop's row model, its geometry and the answer bookmarks
+follow Claude's new markup; the context meter gives `claude-opus-5-6` 1M and both Sonnets 5.6 and 5.5 500K (DEC-074);
+`@version` and `ACN_VERSION` 12.23. Decisions: DEC-074, DEC-075. Problem and debugging: TROUBLESHOOTING, "Claude's
+paged history".
+
+### Problem
+- **The owner's own use:** in a Claude chat that had grown by 5 to 10 messages, jumps stopped landing: "That message is
+  not currently rendered", some jumps did not move the page, and after scrolling up by hand a jump went past the message
+  or stopped short.
+- **The meter:** an Opus 5.6 chat read 200K under its raw id, and Sonnet 5.6 had no entry.
+
+### Root cause
+- **Claude now pages its history (Layer 4, a new shape).** Measured live on v12.22 [Chrome + Tampermonkey, the owner's
+  profile, visible tab, chat `3d7b6dc1`, 140 questions, 2026-12-29]: a load holds the newest 32 messages; each time the
+  view comes within 400 px of the top the page fetches about 30 older ones (`ReadConversationHistory`) and prepends
+  them, numbering every row from 0 again. Navi's settle loop equated a row number with a place in the conversation.
+  Measured on v12.22, three clicks each: Navigate and a question bookmark to Q1 from the bottom landed on the oldest
+  LOADED message (path 247, then 218, then 189: one page further up per click) with no toast; Navigate and both
+  bookmarks to Q70, and the answer bookmark to A1, toasted and put the view back (it looked unmoved); Q140 and A140 from
+  the top landed once the history had been loaded.
+- **Two loop defects the paging exposed.** With the whole history loaded by hand, Q70 still toasted 3 of 3: the answers'
+  `data-turn-key` is now their question's uuid plus `-hub-reply`, so a 3-row cluster in view held one usable pair
+  against the pinned tail's two, the geometry anchored on a tail row, and each move halved toward the top. And an answer
+  loaded after the first page stayed unplaced ("A#?"): the snapshot boundary stayed at the load-time 32.
+- **A tall target landed under Claude's 45 px header** (the scroller's `scroll-padding-top`), its first lines hidden.
+- **The meter:** the model table stopped at 5.5. The help center (article 8606394, updated 2026-12-21, read raw
+  2026-12-29) lists Opus 5.6 and Sonnet 5.6 at 1M, and 500K for Sonnet 5.6 and 5.5 where chat and Cowork are combined.
+
+### Approach
+- **Page in, then the unchanged loop** (DEC-075): only on the page that holds history back (the feed's `data-older`
+  marker), so the mocks and older markup are untouched. The pager writes `scrollTop = 0` only, owns its token, busy
+  flag and user-scroll abort, ends on the whole history, the marker's "nothing left", 4 s without a page or 30 s, logs
+  one `[ACN] history: paged in …` line, and a failure puts the view back by its distance from the bottom.
+- **Identity over counts:** the head rule (row 0 = Q1) and the text match refuse a row whose own key names another
+  message (an answer's December key read as its question's uuid plus a suffix).
+- **The snapshot boundary in the page's numbering** (`_ciSnapshotRows`, from the newest keyed question's row and
+  place); the load-time warning lifts once all is in.
+- **The loop's geometry:** the anchor and the bisect's tail exclusion come from the cluster in view; a 'start' landing
+  on Claude leads by the scroller's `scroll-padding-top`.
+- **Stored bookmark rows read only in their own numbering:** a record made on the paged page stores how many messages
+  lay before row 0 (`pendingShift`); its row is read only while that holds. Every record from before reads as in
+  v12.22.
+- **The meter:** the three entries; both Sonnets 500K because nothing Navi reads says whether an account is combined
+  (the org list, the usage read and the conversation JSON, checked by key name) and a meter that warns early is safer
+  (DEC-074). `claude-opus-5-6` measured (3 of 180 chats), `claude-sonnet-5-6` expected.
+- **Gates:** `probes/check-claude-paged-jump.js` (PJ1-PJ14), run by `check-claude-far-jump.js` so CI's lanes are
+  unchanged, on the mock's new `pagedHistory`, `windowSize`, `rowHeights`, `estimatedHeight`, `stickyHeader` and
+  `measureAll()` (all off by default), with the live chat's own row heights; `check-ctx-limit` L12-L14.
+
+### Verification
+- [live, the agent's check, not acceptance: Chrome + Tampermonkey, the owner's profile, a visible tab, chat
+  `3d7b6dc1`, 2026-12-29] **v12.22:** Navigate and the Q#1 card to Q1 from the bottom: 3 of 3 each on the wrong
+  message, no toast; Navigate, the Q#70 and A#70 cards to Q70/A70 from the bottom and the A#1 card: the toast, 3 of 3
+  each; with the history loaded by hand, Navigate to Q70: the toast 3 of 3; Q140 and A140 from the top: landed.
+  **v12.23, the final build (`058785e`, verified by its log line's source line):** 32 of 32 jumps landed in one click
+  with no toast, the target in view below the header and still there 2 s later: the first click after a fresh load for
+  Navigate Q1 and Q70 and the Q1, A1, Q70 and A70 cards; then Navigate Q1 (2), Q70 (3) and Q140 from the top (3), and the
+  six cards from their opposite ends (3 each). The page-in: 8 pages, 32 → 280 rows, 3.5–4.9 s. The test card on A70,
+  "A#?" on v12.22, read "Answer to Q#70".
+- [live, the same context] **The meter** on an Opus 5.6 chat (`165b2f2c`): v12.22 `limit=200000`, "17%", "~34.2K / 200K
+  tokens (est.)", line `claude-opus-5-6 · 200K window`; v12.23 `limit=1000000`, "3%", "~34.2K / 1M tokens (est.)",
+  "Opus 5.6 · 1M window". No Sonnet 5.6 chat exists to read; the one Sonnet 5.5 chat was not opened (`check-ctx-limit`
+  L14 covers its 500K).
+- **Not checked live:** Safari + Userscripts and Firefox + Tampermonkey (owner acceptance, DEC-031); a chat that grows
+  while you watch (the chat at rest failed, so the growing case was not needed); the owner's own chat (not named).
+- [probe, Playwright, headless, this Mac] `check-claude-paged-jump` 17 of 17 on this build; v12.22 fails 13 (PJ3 and
+  PJ14/PJ15, the guards, and PJ11's unmeasured run pass on both). Every fix has a mutant its check fails on (the commit
+  messages). `check-ctx-limit` 15 of 15; v12.22 fails L12-L14.
+- [local, Playwright, headless, this Mac, 2026-12-29 02:26–03:08Z, head `058785e`] `npm test` 562 of 562 on Chromium,
+  Firefox and WebKit (no retries); every probe on Chromium, and the 15 three-engine probes on Firefox and WebKit: 51 of
+  51 runs exit 0. `check-claude-far-jump` 25 PASS lines per engine (its own 8 and the paged probe's 17);
+  `check-ctx-limit` 15.
+- [review] Tier 1 Fable, Tier 2 Opus, Tier 3 the Codex CLI on `gpt-6.3-astra` at xhigh (the owner's model choice that
+  day, in place of the start file's `gpt-6.2-astra`), five rounds, the cap: 1 CRITICAL / 9 WARN, 4 / 8, 6 / 3, 1 / 5,
+  1 / 4; the last round's fixes were reviewed by no local round (GitHub's Codex next) (`reviews/review-2026-12-29-058785e.md`).
+
+---
+
 ## [The Live Test System, December: 29 New Live Checks, the Loops Switched On, the Owner's Daily Session, the Export Files Cleared, and `docs/SYSTEM.md` (no userscript change)] — 2026-12-02 to 2026-12-13
 
 **Private repo:** `ai-conversation-navigator-private-lab`, lab PRs #77 to #97 (main `a298ea7` … `4665ca6`) | **Public:**

@@ -30,7 +30,7 @@ This document tracks features and platform expansions we're considering but have
 
 ---
 
-## Current Status: v12.22 MERGED (PR #113, 2026-12-02; Claude: Fable 5.2's 1M window in the meter, found by the owner's Safari smoke check of v12.21); v12.21 MERGED (PR #111, `597385d`, 2026-12-01; Grok's questions on its new chat markup, the live test pipeline's second fix end to end); v12.20 MERGED (PR #108, `f03cb12`, 2026-11-29; Perplexity `/session/` bookmarks, its first); the live test pipeline: item E part 1 done (29 new live checks), the loops switched on and the owner starting the daily session (2026-12-12/13; CHANGELOG's December entry, DEC-067 to DEC-073), next the lab's code-fix loop change (its live fix check starting by itself), with item E part 2 waiting for the long chats — the CI rebuild MERGED (PR #95, `d3f3d16`, 2026-11-12; `ci-ok` the one required check, DEC-064); v12.19 MERGED (PR #94, `b0fee35`; Gemini's full question list on open); v12.18 MERGED (PR #93, `ab7ea21`); v12.17 MERGED (PR #92); v12.16 MERGED (PR #90); now: the live test system (DEC-065, item 5) — Experiment 1 complete 2026-11-19 (40/40 page loads accepted, no stop rule), waiting for the owner's plan for the rest of the pipeline; then Grok — owner acceptance: one consolidated pass at about v12.20 (DEC-062); live confirmation status: DEC-031
+## Current Status: v12.23 (PR #[[PR]], 2026-12-29; Claude: jumps on the paged history, the meter knows Opus 5.6 and Sonnet 5.6, DEC-074 and DEC-075); v12.22 MERGED (PR #113, 2026-12-02; Claude: Fable 5.2's 1M window in the meter, found by the owner's Safari smoke check of v12.21); v12.21 MERGED (PR #111, `597385d`, 2026-12-01; Grok's questions on its new chat markup, the live test pipeline's second fix end to end); v12.20 MERGED (PR #108, `f03cb12`, 2026-11-29; Perplexity `/session/` bookmarks, its first); the live test pipeline: item E part 1 done (29 new live checks), the loops switched on and the owner starting the daily session (2026-12-12/13; CHANGELOG's December entry, DEC-067 to DEC-073), next the lab's code-fix loop change (its live fix check starting by itself), with item E part 2 waiting for the long chats — the CI rebuild MERGED (PR #95, `d3f3d16`, 2026-11-12; `ci-ok` the one required check, DEC-064); v12.19 MERGED (PR #94, `b0fee35`; Gemini's full question list on open); v12.18 MERGED (PR #93, `ab7ea21`); v12.17 MERGED (PR #92); v12.16 MERGED (PR #90); now: the live test system (DEC-065, item 5) — Experiment 1 complete 2026-11-19 (40/40 page loads accepted, no stop rule), waiting for the owner's plan for the rest of the pipeline; then Grok — owner acceptance: one consolidated pass at about v12.20 (DEC-062); live confirmation status: DEC-031
 
 **v12.19 (PR #94, merged 2026-11-08 as `b0fee35` before acceptance, a waiver by design, DEC-062; DEC-058's addendum
 PR, from the owner's spec of 2026-11-05, `docs/specs/v12.19-spec.md`; DEC-063).** Gemini's full question list on open
@@ -1876,6 +1876,12 @@ All platform-specific data is consolidated into a single `PLATFORMS` registry. A
     2026-12-01 at +93 px. The checker as it was before its settled wait gives the same −264 px, so the cause is Claude's page
     or Navi, not the checker's wait. In the same Linux cells, Navi's row click did not bring question 2 on screen. Held for
     the lab's item E part 2 (jump calibration) by the owner; TROUBLESHOOTING's December block has the detail.
+    **What v12.23 learned (2026-12-29, the owner's Chrome, chat `3d7b6dc1`):** Claude now pages its history (the newest
+    32 messages at load, rows renumbered as older pages arrive), and Claude's scroller has a 45 px header over its top
+    (`scroll-padding-top: 45px`). Both broke Navi's jumps on a long chat, and v12.23 fixes both (DEC-075). Neither
+    explains −264 px on a three-question chat: six messages fit the first page, so nothing pages, and the header is 45
+    px, not 264. Not measured on such a chat, and not on Linux or Edge. The lab's long chats (item E part 2, 40 questions,
+    80 messages) will page, which this release is built for; the frozen check's reading of them is unmeasured.
 30. **Claude: the full export counts one entry too many after an interrupted answer — found by the live checks, not yet
     confirmed as a Navi bug (the owner, 2026-12-15).** Found while building the lab's export check (`exp.full-toast`), on its
     Claude mock, v12.22; not yet seen on a live chat. `_exportFromIndex` counts every entry of the conversation's path
@@ -1893,6 +1899,22 @@ All platform-specific data is consolidated into a single `PLATFORMS` registry. A
     pasted-text message, so the live checks cannot see this. The owner's plan: each long chat ends with one more message,
     question 41, sent as pasted text only, and the live checks judge it like any other question (the lab's item E part 2).
     Not confirmed as a Navi bug.
+33. **Claude: a jump on a partial page pages the whole history in, even when its target is loaded (v12.23, Tier 2's
+    W3).** Measured 3.5–4.9 s for 280 messages live; about 12 s extrapolated for 1,500 (not measured). Paging only to
+    the target would run the settle loop on renumbered rows, the state that failed; not designed.
+34. **Claude: under December's markup the staleness check skips answers (v12.23, Tier 3 round 1).** An index fetched
+    while the last answer streams can keep that answer unplaced until another refetch; not seen live.
+35. **Claude: a background refresh during paging ends the jump silently (v12.23, Tier 3 round 1).** The index rebuild
+    supersedes the jump, as it did the settle loop before; the pager's window is seconds long, so it is likelier now.
+36. **The paged probe's gaps (v12.23, Tier 3 rounds 1-5):** no fixture for the pager's 'start' and 'budget' ends; PJ9
+    does not tell a spinner taken for the end from a stall; PJ14 does not run an append plus a reload to the same count,
+    nor click its card; PJ2 and PJ6 do not compare the resolved row on a partial page; PJ7 does not isolate the
+    predicate lift (it overlaps the shift boundary). The mock's `pagedHistory` with `first` below `tailRows`, and its
+    no-marker load button, are unmodelled edges.
+37. **Claude: place answers by their new key (v12.23).** An answer row's `data-turn-key` is its question's uuid plus
+    `-hub-reply` (measured on one chat); parsing it would place an answer with no adjacent question mounted.
+38. **Claude: Sonnet's window for accounts that are not combined (v12.23, DEC-074).** Both Sonnets read 500K; an account
+    that is not combined has 1M. Nothing Navi reads says which; revisit if a field appears.
 
 ---
 

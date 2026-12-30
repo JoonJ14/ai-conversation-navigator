@@ -46,6 +46,8 @@ Run on **Safari + Userscripts**, **Chrome + Tampermonkey** and **Firefox + Tampe
 | Perplexity | any chat at a `perplexity.ai/session/<id>` address (a longer one too, for step 39, if you have one) | v12.20 |
 | Grok | any chat with 3 or more questions (one with an uploaded image, for step 44, if you have one) | v12.21 |
 | Claude | any chat on Fable 5.2 | v12.22 |
+| Claude | `3d7b6dc1` — the long chat (140 questions; more than 32 messages, so the page holds older ones back) | v12.23 |
+| Claude | any chat on Opus 5.6, and one on Sonnet 5.6 or 5.5 if you have one | v12.23 |
 
 ---
 
@@ -319,6 +321,33 @@ Chat: any Claude chat on Fable 5.2. Confirm `data-acn-version` reads **12.22** f
 45. **Claude, a Fable 5.2 chat, the meter:** open Navigate. The meter's model line reads "Fable 5.2 · 1M window" and
     the meta "/ 1M tokens": not 200K, and not the raw id `claude-fable-5-2` (what v12.21 showed).
     Safari [ ]  Chrome [ ]  Firefox [ ]
+
+## v12.23 (PR #[[PR]]): Claude jumps on the paged history; the meter knows Opus 5.6 and Sonnet 5.6
+
+Chat: `3d7b6dc1` for steps 46-49. Confirm `data-acn-version` reads **12.23** first. Reload the chat before each step,
+and start each at the bottom (the page then holds only its newest 32 messages).
+
+46. **Claude, Navigate to Q1 from the bottom** (`3d7b6dc1`): one click. The panel dims for a few seconds while older
+    messages load (the page jumps to the top meanwhile), then Q1 is in view below the header and stays, with no toast.
+    v12.22 landed on a much later question with no toast, one page further up per click.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+47. **Claude, Navigate to Q70 from the bottom:** the same, Q70 in view, no toast. v12.22 showed "That message is not
+    currently rendered" and the view went back.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+48. **Claude, a question bookmark and an answer bookmark far up the chat:** bookmark Q2 and A2 (scroll up to them by
+    hand), reload, scroll to the bottom, click each card (reload between): each lands in one click, no toast. The answer
+    card reads "Answer to Q#2", not "A#?". Delete both afterwards with their ✕.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+49. **Claude, after scrolling up by hand:** scroll to the top until every message has loaded (the scrollbar stops
+    growing), back to the bottom, then Navigate to Q70: lands in one click. v12.22 failed this too.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+50. **Claude, the meter on an Opus 5.6 chat:** Navigate's model line reads "Opus 5.6 · 1M window" (v12.22:
+    `claude-opus-5-6 · 200K window`). On a Sonnet 5.6 or 5.5 chat, "Sonnet 5.6 · 500K window" or "Sonnet 5.5 · 500K
+    window" (DEC-074: 500K, because Navi cannot tell whether your account combines chat and Cowork).
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+
+If a step fails, the console's `[ACN] history: paged in …` line (and, with `localStorage.acnJumpDebug = '1'` and a
+reload, the `[ACN jump]` lines) says what happened.
 
 ---
 
