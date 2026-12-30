@@ -322,7 +322,7 @@ Chat: any Claude chat on Fable 5.2. Confirm `data-acn-version` reads **12.22** f
     the meta "/ 1M tokens": not 200K, and not the raw id `claude-fable-5-2` (what v12.21 showed).
     Safari [ ]  Chrome [ ]  Firefox [ ]
 
-## v12.23 (PR #[[PR]]): Claude jumps on the paged history; the meter knows Opus 5.6 and Sonnet 5.6
+## v12.23 (PR #119): Claude jumps on the paged history; the meter knows Opus 5.6 and Sonnet 5.6
 
 Chat: `3d7b6dc1` for steps 46-49. Confirm `data-acn-version` reads **12.23** first. Reload the chat before each step,
 and start each at the bottom (the page then holds only its newest 32 messages).

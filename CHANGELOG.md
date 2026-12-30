@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ## [12.23 — Claude: Jumps on the Paged History, and the Meter Knows Opus 5.6 and Sonnet 5.6] — 2026-12-29
 
-**PR:** #[[PR]] | **Change:** a Claude jump pages Claude's held-back history in before it runs (`ciJumpToFullPathIndex`
+**PR:** #119 | **Change:** a Claude jump pages Claude's held-back history in before it runs (`ciJumpToFullPathIndex`
 → `ciPageHistoryIn`, then the settle loop `ciJumpLoop`); the loop's row model, its geometry and the answer bookmarks
 follow Claude's new markup; the context meter gives `claude-opus-5-6` 1M and both Sonnets 5.6 and 5.5 500K (DEC-074);
 `@version` and `ACN_VERSION` 12.23. Decisions: DEC-074, DEC-075. Problem and debugging: TROUBLESHOOTING, "Claude's

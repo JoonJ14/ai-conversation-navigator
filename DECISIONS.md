@@ -1305,17 +1305,29 @@ this rule eleven times:
 - PR #111 (v12.21), merged 2026-12-01 15:30 UTC as `597385d` (head `6b0c6d9`, `ci-ok` and all 20 checks green) by
   the agent on the owner's word ("Merge: public PR #111 at 6b0c6d9"), before acceptance: a waiver by design (DEC-062).
   Written by the lab's code fix loop; its live results (below) are the pipeline's, not acceptance.
+- PR #119 (v12.23, Claude's paged history and the meter's Opus 5.6 and Sonnet 5.6), merged by the agent under the
+  owner's v12.23 start file (2026-12-29: GitHub's Codex clean twice on the head, `ci-ok`, the live check on the final
+  build), before acceptance: a waiver by design (DEC-062).
 
 A waiver moves the merge, not the debt: each confirm stays owed on the merged build until it is run. Record
 every waiver here, and in the release's CHANGELOG entry.
 
 **Live confirmation status — kept here and nowhere else** (owner, 2026-10-23). CLAUDE.md and the other docs
 point here, so a status cannot go stale in a copy; each release's results are also in its CHANGELOG entry and
-review record. Updated 2026-12-02:
+review record. Updated 2026-12-29:
 - **Since DEC-062 (2026-11-05), owner acceptance is ONE consolidated pass at about v12.20**, on the build current then,
   working from `docs/acceptance-checklist.md` (seeded from PRs #88, #90, #92 and #93; each PR appends its steps).
   Until then a version's "owed" line below is expected, not an open problem; waivers are still recorded above. An
   optional 5-minute Safari smoke check after each merge is recorded under its version as "Safari smoke check".
+- **v12.23 (PR #119, a waiver by design, DEC-062; Claude's paged history, DEC-075; Opus 5.6 and Sonnet 5.6 in the
+  meter, DEC-074).** Owner acceptance on Safari + Userscripts, Chrome + Tampermonkey and Firefox + Tampermonkey:
+  **owed**, in the consolidated pass (`docs/acceptance-checklist.md`, steps 46-50), nothing reported. Safari smoke
+  check: owed. **The owner's report that started it** (2026-12-29): jumps stopped landing in a Claude chat that had
+  grown by 5 to 10 messages; the browser and the chat not named.
+  - **The agent's live A/B, not acceptance** (the owner's Chrome profile, Chrome + Tampermonkey, a visible tab,
+    2026-12-29, chat `3d7b6dc1`): v12.22 landed Q1 on the wrong message and toasted Q70, A1 and A70, 3 of 3 each; the
+    final build `058785e` landed 32 of 32 jumps in one click with no toast. The meter on an Opus 5.6 chat (`165b2f2c`):
+    200K and "17%" on v12.22, 1M and "3%" on v12.23 (CHANGELOG 12.23). Safari and Firefox: not checked live.
 - **v12.22 (PR #113, merged 2026-12-02 before acceptance, a waiver by design, DEC-062; Fable 5.2's 1M window in the
   meter).** Owner acceptance on Safari + Userscripts, Chrome + Tampermonkey and Firefox + Tampermonkey: **owed**, in
   the consolidated pass (`docs/acceptance-checklist.md`, step 45), nothing reported. Safari smoke check: owed.
