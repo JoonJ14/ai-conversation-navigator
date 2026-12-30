@@ -352,14 +352,18 @@ async function runEngine(engine, opts) {
             if (R.via === 'flagPartial') {
                 // Page in R.pages pages by hand.
                 for (let k = 0; k < 60; k++) {
-                    const st = await o.page.evaluate(() => {
-                        const sc = document.getElementById('mock-scroll-container');
+                    // Count first: a write at the top after the last page wanted would fetch one more.
+                    const st = await o.page.evaluate((want) => {
+                        const mv = window.__mockVirtualization, sc = document.getElementById('mock-scroll-container');
+                        if (mv.pagesLoaded() >= want) return mv.pagesLoaded();
                         if (sc.scrollTop > 0) sc.scrollTop = 0;
-                        return window.__mockVirtualization.pagesLoaded();
-                    });
+                        return mv.pagesLoaded();
+                    }, R.pages);
                     if (st >= R.pages) break;
                     await o.page.waitForTimeout(120);
                 }
+                // Away from the top, so the mock does not page again while the flag is made.
+                await o.page.evaluate(() => { const sc = document.getElementById('mock-scroll-container'); sc.scrollTop = sc.scrollHeight; });
                 await o.page.waitForTimeout(800);
                 const held = await o.page.evaluate('window.__mockVirtualization.heldBack()');
                 if (!precondition('P3:' + R.id, held > 0 && held <= row - 32, 'heldBack=' + held + ' (want a partial page with A' + R.turn +
@@ -407,8 +411,9 @@ async function runEngine(engine, opts) {
                     await o.page.evaluate("document.getElementById('acn-dot-bookmarks').click()");
                     return c;
                 };
+                res.heldAtFlag = held;
                 res.cardsPartial = await cards();
-                await loadAllByHand(o.page);
+                res.heldAfter = await loadAllByHand(o.page);
                 res.cardsAll = await cards();
                 return res;
             }
@@ -430,7 +435,9 @@ async function runEngine(engine, opts) {
                         await o.page.waitForTimeout(50);
                     }
                     const m = await o.page.evaluate(MEASURE + '(' + JSON.stringify({ key: pkey, kind: 'question' }) + ')');
-                    res.sweep.push({ turn, settled: still >= 16, inView: m.inView, offTop: m.offTop, toasts: m.toasts.length });
+                    const resolved = await o.page.evaluate("document.getElementById('acn-zone').getAttribute('data-acn-jump-resolved')");
+                    res.sweep.push({ turn, settled: still >= 16, inView: m.inView, offTop: m.offTop, toasts: m.toasts.length,
+                                     resolvedOk: resolved === String(prow) });
                 }
                 return res;
             }
@@ -529,20 +536,25 @@ async function runEngine(engine, opts) {
         if (id === 'FLAG125P') {
             if (!r.cardsAll) return;
             const want = uuidFor(rowOfQ(125) + 1);
+            // Two pages: 92 rows loaded, A125 (message 249) at row 249 - 188 = 61, past the load-time 32.
             check('PJ13', '[new] two pages loaded by hand: a flag on A125 (row ' + r.flagRow + ' of the partial numbering) binds at once to A125, and still names it once all is loaded',
+                r.heldAtFlag === ROWS - 92 && +r.flagRow === rowOfQ(125) + 1 - r.heldAtFlag && +r.flagRow >= 32 &&
                 r.identity === want && r.flagged === 'clicked' && r.cardsPartial.length === 1 && r.cardsPartial[0] === 'Answer to Q#125' &&
-                r.cardsAll.length === 1 && r.cardsAll[0] === 'Answer to Q#125',
+                r.heldAfter === 0 && r.cardsAll.length === 1 && r.cardsAll[0] === 'Answer to Q#125',
                 'identity=' + (r.identity === want ? 'its uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged +
-                ' cards partial=' + JSON.stringify(r.cardsPartial) + ' all=' + JSON.stringify(r.cardsAll));
+                ' cards partial=' + JSON.stringify(r.cardsPartial) + ' all=' + JSON.stringify(r.cardsAll) +
+                ' heldAtFlag=' + r.heldAtFlag + ' heldAfter=' + r.heldAfter);
             return;
         }
         if (id === 'SWEEP' || id === 'SWEEPM') {
             if (!r.sweep) return;
-            const bad = r.sweep.filter((x) => !(x.settled && x.inView && x.toasts === 0));
+            const ok1 = (x) => x.settled && x.inView && x.toasts === 0 && x.resolvedOk;
+            const bad = r.sweep.filter((x) => !ok1(x));
             check('PJ11', '[new] the whole history loaded' + (id === 'SWEEPM' ? ' and every row measured' : '') +
                 ': Navigate from the bottom to Q10, Q29, Q50, Q100, Q120 lands each, no toast',
-                bad.length === 0, r.sweep.map((x) => 'Q' + x.turn + (x.settled && x.inView && x.toasts === 0 ? ' ok' : ' FAIL') +
-                    ' (inView=' + x.inView + ' offTop=' + x.offTop + ' toasts=' + x.toasts + (x.settled ? '' : ' never settled') + ')').join(', '));
+                bad.length === 0, r.sweep.map((x) => 'Q' + x.turn + (ok1(x) ? ' ok' : ' FAIL') +
+                    ' (inView=' + x.inView + ' offTop=' + x.offTop + ' toasts=' + x.toasts + (x.settled ? '' : ' never settled') +
+                    (x.resolvedOk ? '' : ' resolved another row') + ')').join(', '));
             return;
         }
         if (id === 'FLAG70') {
@@ -572,14 +584,14 @@ async function runEngine(engine, opts) {
         } else if (id === 'STALL1') {
             const toasted = r.m2.toasts.some((t) => /not currently rendered/.test(t.text));
             check('PJ9', '[new] older pages never arrive: Navigate to Q1 from the bottom shows the toast and resolves nothing (not row 0 of the loaded part)',
-                r.clicked && toasted && r.resolved === null && !r.m2.inView && r.m2.max - r.m2.scrollTop <= 50,
+                r.clicked && r.settled && toasted && r.resolved === null && !r.m2.inView && r.m2.max - r.m2.scrollTop <= 50,
                 'resolved=' + JSON.stringify(r.resolved) + ' view ' + (r.m2.max - r.m2.scrollTop) + ' px above the bottom (started at it) ' + det);
         } else if (id === 'NOMARK1') {
             // Without the marker nothing pages first; the loop's own move to the top may load pages. Either Q1
             // is really landed, or the jump fails visibly: never row 0 of a partial page called Q1.
             const toasted = r.m2.toasts.some((t) => /not currently rendered/.test(t.text));
             check('PJ10', '[new] the marker gone (markup drift): Navigate to Q1 from the bottom lands Q1, or fails visibly; it never calls row 0 of the loaded part Q1',
-                r.clicked && (landed(r) || (toasted && r.resolved === null)), 'resolved=' + JSON.stringify(r.resolved) + ' ' + det);
+                r.clicked && r.settled && (landed(r) || (toasted && r.resolved === null)), 'resolved=' + JSON.stringify(r.resolved) + ' ' + det);
         } else if (id === 'BMA70') {
             check('PJ6', '[new] the A70 answer bookmark from the bottom of a fresh load lands its answer, no toast', landed(r), det);
             check('PJ12', '[new] the same landing: the tall answer\'s top lands just below the 45 px header (43 to 69 px), not under it',

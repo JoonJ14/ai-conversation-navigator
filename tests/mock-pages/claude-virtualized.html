@@ -660,13 +660,16 @@
             var add = Math.min(PAGED.page || 30, HB);
             // The view stays on the same content: the first row in view keeps its offset. Taken from the
             // rendered rows, not from the estimated heights (the prepended rows are measured as they mount).
-            var S = container.getBoundingClientRect(), anchorIdx = null, anchorOff = 0;
+            var S = container.getBoundingClientRect(), anchorIdx = null, anchorOff = 0, base = 0;
             var vis = document.querySelectorAll('#mock-feed [data-index]');
             for (var vi = 0; vi < vis.length; vi++) {
                 var VR = vis[vi].getBoundingClientRect();
                 if (VR.bottom > S.top && VR.top < S.bottom) {
                     anchorIdx = +vis[vi].getAttribute('data-index') + HB;   // its message index
                     anchorOff = VR.top - S.top;
+                    // What lies above the rows (the header, the feed's own children): the row's content
+                    // offset minus the model's height before it.
+                    base = (VR.top - S.top + container.scrollTop) - heightBefore(anchorIdx);
                     break;
                 }
             }
@@ -678,12 +681,12 @@
             render(true);
             container.scrollTop = top + addedH;
             render();
-            for (var pass = 0; pass < 3 && anchorIdx !== null; pass++) {
-                var ar = document.querySelector('#mock-feed [data-index="' + (anchorIdx - HB) + '"]');
-                if (!ar) break;
-                var d = (ar.getBoundingClientRect().top - container.getBoundingClientRect().top) - anchorOff;
-                if (Math.abs(d) < 1) break;
-                container.scrollTop = container.scrollTop + d;
+            // From the model, not from the DOM (the anchor row may not be mounted after the first
+            // write): each render measures the rows it mounts, so place it again until it holds.
+            for (var pass = 0; pass < 4 && anchorIdx !== null; pass++) {
+                var wantTop = base + heightBefore(anchorIdx) - anchorOff;
+                if (Math.abs(container.scrollTop - wantTop) < 1) break;
+                container.scrollTop = wantTop;
                 render();
             }
             if (older) {
