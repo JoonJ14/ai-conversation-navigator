@@ -66,7 +66,7 @@ const MUTANTS = [
       edits: [['                if (other) return l.filter(function (x) { return x.id !== id; });\n', '\n']] },
     { id: 'M12', what: 'answer rows placed by the stop_reason predicate alone (_ciRenderable[row])',
       runs: 'R2', expect: ['A28'],
-      edits: [["            var p = kRefused ? null\n                  : kp !== null ? kp : ((placed && d < bound) ? _ciAnswerPathForRow(d, byRow, total) : null);",
+      edits: [["            var p = (placed && d < bound) ? _ciAnswerPathForRow(d, byRow, total) : null;",
                "            var rp = placed && d < bound ? _ciRenderable[d] : -1;\n" +
                "            var p = (rp >= 0 && _ciFullPath[rp] && _ciFullPath[rp].sender === 'assistant') ? rp : null;"]] },
     { id: 'M13', what: 'an unplaced answer flag\'s mark without its row (a recycled node keeps a twin\'s lit state)',
