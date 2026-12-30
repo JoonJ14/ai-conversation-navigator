@@ -5693,23 +5693,45 @@
     // activity line), and live a landing re-located by pairs alone lost A19 once its question scrolled out of the
     // mounted rows (chat 146d65d2: a second answer entry drawn in the same row offset the far pairs). Only the
     // answer that directly follows its question: a second answer entry shares that row. Exactly one row, or null.
+    // A row with an answer node only, and never one a guard refuses (_ciKeyedAnswerRefused).
     function ciAnswerRowByKey(rows, targetIdx) {
         if (!_ciFullPath || !rows || targetIdx < 1) return null;
         var t = _ciFullPath[targetIdx], q = _ciFullPath[targetIdx - 1];
-        if (!t || t.sender === 'human' || !q || q.sender !== 'human' || !q.uuid || !CI_UUID_RE.test(q.uuid)) return null;
-        var hit = null;
-        for (var i = 0; i < rows.length; i++) {
+        if (!t || t.sender !== 'assistant' || !ciEntryRenders(t)) return null;
+        if (!q || q.sender !== 'human' || !q.uuid || !CI_UUID_RE.test(q.uuid)) return null;
+        var hit = null, byRow = null, i;
+        for (i = 0; i < rows.length; i++) {
             if (rows[i].isUser) continue;
             var ks = rows[i].el.querySelectorAll('[data-turn-key]'), mine = false;
             for (var j = 0; j < ks.length; j++) {
                 var k = ks[j].getAttribute('data-turn-key') || '';
                 if (k.length > 36 && k.slice(0, 36) === q.uuid) { mine = true; break; }
             }
-            if (!mine) continue;
+            if (!mine || !ciAnswerNodeInRow(rows[i].el)) continue;
+            if (!byRow) { byRow = {}; for (var r = 0; r < rows.length; r++) byRow[rows[r].dataIndex] = rows[r]; }
+            if (_ciKeyedAnswerRefused(rows[i].el, rows[i].dataIndex, targetIdx, byRow)) continue;
             if (hit) return null;   // two rows claim it: neither
             hit = rows[i];
         }
         return hit;
+    }
+
+    // The guards the id route applies, for an answer row placed by its December key at path ap (v12.24):
+    // true (no identity) when the row also carries a key naming another message (ciRowNamesOther); when its
+    // position is trusted and names another entry (ciRowIdPathChecked's -2); when the question row right above
+    // has a checked id that is not the key's question (another question, one the index does not hold, one out
+    // of position, or one edited under its key); or when a question row next to it is stale against its
+    // anchor (as _ciAnswerPathForRow). byRow maps a dataIndex to its mounted row.
+    function _ciKeyedAnswerRefused(el, di, ap, byRow) {
+        if (ciRowNamesOther(el, ap)) return true;
+        if (!_ciPredicateWarned && _ciRenderable && di < _ciRenderable.length &&
+            _ciRenderable[di] !== ap && ciTotalRows() === _ciRenderable.length) return true;
+        var above = byRow[di - 1], below = byRow[di + 1];
+        if (above && above.isUser) {
+            var qp = ciRowIdPathChecked(above.el, above.dataIndex);
+            if (qp !== null && qp !== ap - 1) return true;
+        }
+        return _ciQuestionPathNow(above) === false || _ciQuestionPathNow(below) === false;
     }
 
     // The path entry an answer row's December key names (v12.24): the key is its question's uuid plus a suffix,
@@ -6138,6 +6160,8 @@
     // candidate range [P-U, P] — the offset can only be 0..U. Returns the ROW OBJECT
     // or null. Matching the target's own text cannot select a different message,
     // which is what makes this the verification as well as the resolution.
+    // An answer is looked for by its row's December key first (v12.24, ciAnswerRowByKey):
+    // answers never match their text.
     function ciMatchTargetInWindow(targetFullPathIdx, rows, U) {
         if (!_ciFullPath) return null;
         // An answer by its own row's key first (v12.24): the settle loop and every re-location of a landing
@@ -6845,6 +6869,9 @@
     // never share an entry, and a row past the fetched snapshot is never placed. Nothing here
     // records an anchor: a derived position is not a measurement, and anchors feed the jump and
     // the staleness check.
+    // A row whose December key names its question (v12.24) is placed as that question's first answer
+    // entry by the key, ahead of A-C, unless a guard refuses the key (_ciKeyedAnswerRefused): then
+    // the row has no identity.
     // A row with a usable id (v12.15) is placed by its id alone, when the id names an answer that
     // renders and agrees with the row's position where that is trusted, and is left unplaced
     // otherwise; the routes above decide only for a row without one.
@@ -6868,8 +6895,11 @@
             // whatever follows it. The rules below need the question's SOLE answer, and live 19 of 248
             // questions carry a second answer entry drawn in the same row (chat 6e1441cf), whose flags
             // stayed "A#?".
+            // A guard refusing the key leaves the row with no identity, as the id route's -2 does.
             var kp = (placed && d < bound) ? ciAnswerPathByKey(out.rows[i].el) : null;
-            var p = kp !== null ? kp : ((placed && d < bound) ? _ciAnswerPathForRow(d, byRow, total) : null);
+            var kRefused = kp !== null && _ciKeyedAnswerRefused(out.rows[i].el, d, kp, byRow);
+            var p = kRefused ? null
+                  : kp !== null ? kp : ((placed && d < bound) ? _ciAnswerPathForRow(d, byRow, total) : null);
             if (idp !== null) {
                 p = (idp >= 0 && _ciFullPath[idp].sender === 'assistant' && ciEntryRenders(_ciFullPath[idp]))
                     ? idp : null;
@@ -7204,7 +7234,7 @@
                 // 3a — the target's own text among mounted user rows. THE matcher;
                 // matching its own text cannot select a different message.
                 var hit = ciMatchTargetInWindow(targetFullPathIdx, rows, U);
-                if (hit) { succeed(hit, '3a-text'); return; }
+                if (hit) { succeed(hit, ciAnswerRowByKey(rows, targetFullPathIdx) === hit ? '3a-key' : '3a-text'); return; }
 
                 // EXTREMES RESOLVE BY CONSTRUCTION (live-test failure: chip Q#1 on the
                 // 147-question conversation). The first renderable path entry IS row 0
@@ -7458,8 +7488,9 @@
             }
             // Already there? arrive() without moving — the fast path and the loop
             // share arrival, so a mounted target resolves before any scroll.
-            var pre = ciMatchTargetInWindow(targetFullPathIdx, ciMountedRows(), U);
-            if (pre) { iterations++; succeed(pre, '3a-premove'); return; }
+            var preRows = ciMountedRows();
+            var pre = ciMatchTargetInWindow(targetFullPathIdx, preRows, U);
+            if (pre) { iterations++; succeed(pre, ciAnswerRowByKey(preRows, targetFullPathIdx) === pre ? '3a-key-premove' : '3a-premove'); return; }
             moveAndArrive(destPx, 'aim');
         } catch (e) {
             console.error('[ACN] jump aim threw:', e);

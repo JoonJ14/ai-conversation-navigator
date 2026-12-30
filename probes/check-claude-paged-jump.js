@@ -74,7 +74,8 @@
 //               after the rest is loaded the card still names A125 (v12.22: "A#?", a row number from the partial
 //               numbering that a twin could later prove; Codex Tier 3 round 1's CRITICAL)
 //   PJ14 [guard] a stored row is read only at its own row count: two pages loaded by hand, A125's answer made
-//               unplaceable (Q125 and Q126 with the same short text and no usable key) and given the same text
+//               unplaceable (Q125 and Q126 with the same short text and no usable key, and A125's own key no
+//               question's uuid) and given the same text
 //               as A31; its flag makes an unbound record (row 61 of 92); after the rest is loaded, row 61 shows
 //               A31, the twin. The record must stay unbound ("A#?"), never "Answer to Q#31". v12.22 passes it
 //               (its bound stays 32, so row 61 is never placed); v12.23 without _bmRowValid binds it to A31
@@ -92,6 +93,11 @@
 //   PJ17 [new]  the same payload, the history loaded by hand: A31's answer (its question carries the second entry) is
 //               placed, its uuid on its flag's host, and a flag on it makes "Answer to Q#31". v12.23 placed an answer
 //               only as its question's SOLE answer: "A#?" (live: 19 of 248 questions in chat 6e1441cf) (v12.24)
+//   PJ18 [guard] the whole history loaded by hand, A40's answer row showing Q100's December key and A100's own row
+//               no question's: a flag on A40's row makes "A#?", never "Answer to Q#100". 1f2cb0e (v12.24's first
+//               placement by key) placed it as A100 (Tier 2 of the v12.24 review)
+//   PJ19 [guard] the same rows, A40's row on screen: the A100 bookmark lands A100's own row, no toast. 1f2cb0e's key
+//               match took A40's row, the only one claiming A100
 //   PJ10 [new]  the same paging with no marker in the feed (markup drift): Navigate to Q1 from the bottom
 //               lands Q1, or fails visibly with a toast and nothing resolved; never row 0 of the loaded part
 //               called Q1 (with no marker the count cannot see the paging: only the row's own key can)
@@ -242,6 +248,8 @@ const RUNS = [
     { id: 'TWIN125', checks: ['PJ14'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2, twin: true },
     { id: 'LEGACY125', checks: ['PJ15'], via: 'legacyTwin', turn: 125, answer: true, start: 'none', twin: true },
     { id: 'FLAG31B', checks: ['PJ17'], via: 'flag', turn: 31, answer: true, start: 'none', loadAll: true, blind: [31, 58] },
+    { id: 'WRONGKEY40', checks: ['PJ18'], via: 'flag', turn: 40, answer: true, start: 'none', loadAll: true, wrongKey: true },
+    { id: 'WRONGKEY100', checks: ['PJ19'], via: 'blindBookmarks', start: 'none', turns: [100], loadAll: true, wrongKey: true },
     { id: 'BLIND', checks: ['PJ16'], via: 'blindBookmarks', start: 'bottom', blind: [31, 58], turns: [19, 40, 60] },
     { id: 'SWEEP', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true },
     { id: 'SWEEPM', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true, measureAll: true },
@@ -355,7 +363,9 @@ async function runEngine(engine, opts) {
 
     async function run(R) {
         const row = rowOfQ(R.turn) + (R.answer ? 1 : 0);
-        const key = keyOf(row);
+        // The twin fixture gives A125's answer row a key that names no question (below).
+        const key = (R.twin && row === rowOfQ(125) + 1) ? 'not-a-uuid-125a'
+                  : (R.wrongKey && row === rowOfQ(40) + 1) ? keyOf(rowOfQ(100) + 1) : keyOf(row);
         const kind = R.answer ? 'answer' : 'question';
         let seed = null;
         let payloadOverride = R.blind ? buildPayload({ blindAfter: R.blind }) : null;
@@ -387,6 +397,15 @@ async function runEngine(engine, opts) {
         let cfg = null;
         if (R.stall) cfg = Object.assign({}, mockConfig, { pagedHistory: { first: 32, page: 30, ms: 60000 } });
         else if (R.noMarker) cfg = Object.assign({}, mockConfig, { pagedHistory: { first: 32, page: 30, ms: 190, noMarker: true } });
+        else if (R.wrongKey) {
+            // A40's answer row shows Q100's December key, the shape of turnkeys' G6 for an answer (Tier 2 of the
+            // v12.24 review); A100's own row carries no question's key, so A40's row is the only one claiming A100.
+            // Far apart on purpose: next to each other, A100's row would be placed by adjacency too, and two rows
+            // claiming one answer leave both unplaced, which hides the claim.
+            const tk = turnKeys.slice();
+            tk[rowOfQ(40) + 1] = keyOf(rowOfQ(100) + 1); tk[rowOfQ(100) + 1] = 'not-a-uuid-100a';
+            cfg = Object.assign({}, mockConfig, { turnKeys: tk });
+        }
         else if (R.via === 'blindBookmarks') {
             // Live (146d65d2): the question after A19 had no user-message node (an attachment-only question), so no pair
             // above the target sat in the window and the bracket's far side was the pinned tail. The same after A40, A60.
@@ -394,9 +413,10 @@ async function runEngine(engine, opts) {
         }
         else if (R.twin) {
             // A125 unplaceable at 92 rows: its question and the next one share a short text and carry no usable
-            // key, so neither names an entry; A31 (message 61) and A125 (message 249) render the same text.
+            // key, so neither names an entry, and its own answer row's key is no question's (v12.24 places an
+            // answer by that key); A31 (message 61) and A125 (message 249) render the same text.
             const tk = turnKeys.slice();
-            tk[rowOfQ(125)] = 'not-a-uuid-125'; tk[rowOfQ(126)] = 'not-a-uuid-126';
+            tk[rowOfQ(125)] = 'not-a-uuid-125'; tk[rowOfQ(126)] = 'not-a-uuid-126'; tk[rowOfQ(125) + 1] = 'not-a-uuid-125a';
             cfg = Object.assign({}, mockConfig, { turnKeys: tk, duplicateRows: [rowOfQ(125), rowOfQ(126)],
                                                   identicalAnswerRows: [rowOfQ(31) + 1, rowOfQ(125) + 1] });
         }
@@ -420,10 +440,12 @@ async function runEngine(engine, opts) {
                     (x) => (x.querySelector('.acn-bk-type') || {}).textContent || null));
                 res.blind = [];
                 for (let i = 0; i < R.turns.length; i++) {
-                    const t = R.turns[i], key = keyOf(rowOfQ(t) + 1);
-                    await toBottom(o.page);
+                    const t = R.turns[i], key = (R.wrongKey && t === 100) ? 'not-a-uuid-100a' : keyOf(rowOfQ(t) + 1);
+                    // From A40's row on screen (WRONGKEY100), else from the bottom.
+                    if (R.wrongKey) res.startShown = await bringIntoView(o.page, keyOf(rowOfQ(100) + 1), 'answer', rowOfQ(40) + 1);
+                    else await toBottom(o.page);
                     const held = await o.page.evaluate('window.__mockVirtualization.heldBack()');
-                    await o.page.evaluate(() => { window.__acn.toasts = []; });
+                    await o.page.evaluate(() => { window.__acn.toasts = []; document.getElementById('acn-zone').removeAttribute('data-acn-jump-resolved'); });
                     await o.page.evaluate((idx) => document.querySelectorAll('#acn-panel-bookmarks .acn-bk')[idx].click(), i);
                     await o.page.waitForTimeout(400);
                     let last = null, still = 0;
@@ -436,7 +458,8 @@ async function runEngine(engine, opts) {
                     const m = await o.page.evaluate(MEASURE + '(' + JSON.stringify({ key, kind: 'answer' }) + ')');
                     await o.page.waitForTimeout(1500);
                     const m2 = await o.page.evaluate(MEASURE + '(' + JSON.stringify({ key, kind: 'answer' }) + ')');
-                    res.blind.push({ turn: t, heldAtClick: held, settled: still >= 16, inView: m.inView && m2.inView, toasts: m2.toasts.length, offTop: m2.offTop });
+                    const resolved = await o.page.evaluate("document.getElementById('acn-zone').getAttribute('data-acn-jump-resolved')");
+                    res.blind.push({ turn: t, heldAtClick: held, settled: still >= 16, inView: m.inView && m2.inView, toasts: m2.toasts.length, offTop: m2.offTop, resolved });
                 }
                 return res;
             }
@@ -688,6 +711,23 @@ async function runEngine(engine, opts) {
                     (x.resolvedOk ? '' : ' resolved another row') + ')').join(', '));
             return;
         }
+        if (id === 'WRONGKEY40') {
+            if (!r.cards) return;
+            check('PJ18', '[guard] an answer row showing a far answer\'s December key (A40\'s row, Q100\'s key) is not placed as A100: its flag makes "A#?", never "Answer to Q#100"',
+                r.flagged === 'clicked' && /@/.test(r.identity || '') && r.cards.length === 1 && r.cards[0] === 'A#?',
+                'identity=' + (r.identity === uuidFor(rowOfQ(100) + 1) ? 'A100\'s uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cards));
+            return;
+        }
+        if (id === 'WRONGKEY100') {
+            if (!r.blind) return;
+            if (!precondition('P4:' + id, r.startShown === true, 'A40\'s row could not be brought on screen before the click')) return;
+            const x = r.blind[0], want = String(rowOfQ(100) + 1);
+            check('PJ19', '[guard] the same rows, the history loaded by hand and A40\'s row on screen: the A100 bookmark lands A100\'s own row (row ' + want + '), no toast, not A40\'s row that shows Q100\'s key',
+                !!r.cards && r.cards.length === 1 && !!x && x.settled && x.inView && x.toasts === 0 && x.resolved === want,
+                'cards=' + JSON.stringify(r.cards) + (x ? ' resolved=' + x.resolved + ' inView=' + x.inView +
+                    ' offTop=' + x.offTop + ' toasts=' + x.toasts + (x.settled ? '' : ' never settled') : ' no run'));
+            return;
+        }
         if (id === 'FLAG31B') {
             if (!r.cards) return;
             const want31 = uuidFor(rowOfQ(31) + 1);
@@ -775,7 +815,7 @@ if (require.main === module) (async () => {
     const arg = (n) => (argv.indexOf(n) !== -1 ? argv[argv.indexOf(n) + 1] : null);
     const b = arg('--browser') || 'chromium';
     const engines = b === 'all' ? ['chromium', 'firefox', 'webkit'] : b.split(',');
-    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16', 'PJ17'];
+    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16', 'PJ17', 'PJ18', 'PJ19'];
     const only = arg('--only') ? arg('--only').split(',') : null;
     if (engines.some((e) => ['chromium', 'firefox', 'webkit'].indexOf(e) === -1)) {
         console.log('INVALID: --browser takes chromium, firefox, webkit or all; got ' + b);
