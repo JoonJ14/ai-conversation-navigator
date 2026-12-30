@@ -5571,7 +5571,6 @@
         }
         _ciPredicateWarned = false;
         _ciRowsAtBuild = null;   // re-measured by the next scan for THIS generation
-        _ciRowsAtLoad = null;    // the same first count, never lifted (v12.23, _bmRowValid)
         _ciHistoryStartRows = null;
     }
 
@@ -5603,7 +5602,11 @@
         var total = ciTotalRows();
         if (!total) return;
         if (_ciRowsAtBuild === null) _ciRowsAtBuild = total;
-        if (_ciRowsAtLoad === null) _ciRowsAtLoad = total;
+        if (_ciLoadRows === null) _ciLoadRows = total;
+        if (_ciLoadShift === null && total === _ciLoadRows && ciHistoryMarker()) {
+            var s0 = ciRowShift();
+            if (s0 !== null) _ciLoadShift = s0;
+        }
         if (_ciPredicateWarned) {
             // Claude's paged history (v12.23, DEC-075): the count taken at load was the first
             // page's, not a predicate failure. Once every row is in and the newest keyed question
@@ -5649,7 +5652,9 @@
     // v12.22 called Q1 found at row 0 (path 248) and refused a middle target it could not reach.
     // A jump therefore pages the history in first (ciJumpToFullPathIndex).
     var _ciHistoryStartRows = null;   // the row count at which the pager saw the chat's start
-    var _ciRowsAtLoad = null;         // the first row count measured for this index generation
+    // The page session's first row count in this conversation and the rows held back then (v12.24, replacing
+    // v12.23's _ciRowsAtLoad, which an index rebuild reset): only a conversation switch resets these.
+    var _ciLoadRows = null, _ciLoadShift = null;
     var CI_PAGE_IN_POLL_MS   = 50;
     var CI_PAGE_IN_IDLE_MS   = 300;   // the marker says "nothing left" this long: the start is in
     var CI_PAGE_IN_STALL_MS  = 4000;  // no page arrives this long (measured: 0.2-0.9 s each): stop
@@ -5922,7 +5927,8 @@
     // Tampermonkey, chat 146d65d2, 2026-12-30: 23 of 23 such rows), so it has the question's identity, and
     // is a pair for the settle loop. ciRowSender reads it as an answer (no user-message node).
     function _ciRowIsBare(rowEl) {
-        return !!rowEl && !rowEl.querySelector('[data-testid="user-message"]') && !ciAnswerNodeInRow(rowEl);
+        return !!rowEl && rowEl.getAttribute('data-perf-row') !== 'assistant' &&
+               !rowEl.querySelector('[data-testid="user-message"]') && !ciAnswerNodeInRow(rowEl);
     }
 
     // The path index the row's id names; -1 when the id is not on the fetched path (the page is
@@ -6749,9 +6755,10 @@
         if (!_ciRenderable) return null;   // the paged page before the index: not known
         var rows = ciMountedRows();
         for (var i = rows.length - 1; i >= 0; i--) {
-            if (!rows[i].isUser) continue;
+            // An attachment-only question too (v12.24): the pinned tail can hold only those.
+            if (!rows[i].isUser && !_ciRowIsBare(rows[i].el)) continue;
             var p = ciRowIdPath(rows[i].el);
-            if (p === null || p < 0) continue;
+            if (p === null || p < 0 || _ciFullPath[p].sender !== 'human') continue;
             var rp = _ciRenderable.indexOf(p);
             if (rp < 0) continue;
             var sh = rp - rows[i].dataIndex;
@@ -6768,12 +6775,14 @@
     // text while its id changes.
     var _ciQMatchMemo = { gen: -1, rows: {} };
     function _ciQuestionPathNow(row) {
-        if (!row || !row.isUser) return null;
+        // An attachment-only question (v12.24) has no text: its own key names it (ciMatchRowToPath).
+        var bare = !!row && !row.isUser && _ciRowIsBare(row.el);
+        if (!row || (!row.isUser && !bare)) return null;
         // A row past the snapshot shows a question the index does not hold: a just-sent prompt
         // repeating an older one matches the OLD entry, which would place the answer above it.
         if (row.dataIndex >= _ciSnapshotRows()) return null;
-        var inner = row.el.querySelector('[data-testid="user-message"]');
-        var text = inner ? _readMessageText(inner) : '';
+        var inner = bare ? null : row.el.querySelector('[data-testid="user-message"]');
+        var text = bare ? '\u0001bare' : (inner ? _readMessageText(inner) : '');
         if (!text) return null;
         if (_ciQMatchMemo.gen !== _ciIndexGen) _ciQMatchMemo = { gen: _ciIndexGen, rows: {} };
         var key = String(row.dataIndex), memo = _ciQMatchMemo.rows[key], p;
@@ -7581,7 +7590,8 @@
         // into the wrong conversation.
         _ciRenderable     = null;
         _ciHistoryStartRows = null;
-        _ciRowsAtLoad     = null;
+        _ciLoadRows       = null;   // v12.24: the load's numbering belongs to the conversation left behind
+        _ciLoadShift      = null;
         _ciAnchorTotal    = null;
         ciResetAnchors();
         // Conversation-scoped runtime state must not leak across a switch
@@ -13692,15 +13702,19 @@
     // it (made before v12.23, or off the paged page) is read as before.
     function _bmRowValid(b) {
         if (!b) return true;
-        if (!ciHistoryMarker()) return true;
+        // A record stamped on the paged page is read only there: without the marker its stamp cannot be checked
+        // (v12.24, Codex Tier 3 round 4). Off the paged page a record is read as before.
+        if (!ciHistoryMarker()) return typeof b.pendingShift !== 'number';
         if (typeof b.pendingShift !== 'number') {
             // Made before v12.23 (no stamp): read only where v12.22 itself placed a row, below the first
             // row count of the load. Its wider boundary on the paged page would otherwise reach rows v12.22
             // never read a stored row at, where a twin answer can now sit (Codex Tier 3 round 5).
-            // And only while the rows are still numbered as at load (v12.24, Codex Tier 3 round 3): once an older
-            // page arrives, row N shows another message, which an answer placed there could otherwise prove.
-            return typeof b.pendingRow === 'number' && _ciRowsAtLoad !== null && b.pendingRow < _ciRowsAtLoad &&
-                   ciTotalRows() === _ciRowsAtLoad;
+            // And only while the rows are still numbered as at load (v12.24, Codex Tier 3 rounds 3 and 4): once an
+            // older page arrives, row N shows another message, which an answer placed there could otherwise prove.
+            // As many rows held back as when the page session's first count was taken: an appended turn or an
+            // index rebuild does not change that, a page of older history does.
+            return typeof b.pendingRow === 'number' && _ciLoadRows !== null && b.pendingRow < _ciLoadRows &&
+                   _ciLoadShift !== null && ciRowShift() === _ciLoadShift;
         }
         if (b.pendingShift < 0) return false;
         // A v12.23 stamp counted the entries drawn in the previous answer's row too (v12.24, DEC-076), and the
