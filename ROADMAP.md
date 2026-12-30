@@ -1926,9 +1926,9 @@ All platform-specific data is consolidated into a single `PLATFORMS` registry. A
     answer's uuid (one row measured); unused. It would let the question key of item 37 be checked.
 42. **Claude: the merge rule covers empty second entries only (v12.24, DEC-076).** A second entry with content, or a
     chain of three, keeps a row of its own as v12.23 counted; neither shape was seen live.
-43. **Claude: Search's rows past the snapshot at the new row boundary (v12.24, Tier 3 round 4).** On a chat with a
-    merged entry, an answer still being written when the index was fetched can be listed twice, and a just-sent
-    attachment-only question can be listed as an answer, until the next refetch. Not seen live.
+43. **Claude: Search's rows past the snapshot at the new row boundary (v12.24, Tier 3 round 4).** **Done in v12.24**
+    (GitHub Codex on PR #120 raised the first case): Search reads the snapshot's rows from `_ciSnapshotRows` plus an
+    answer still being written, and skips attachment-only questions (PJ31 gates the first; the second is reasoned).
 44. **Claude: a lit flag after the history marker disappears mid-session (v12.24, Tier 3 round 5).** Its stamped record
     is no longer read, but the flag stays lit until the next redraw, and a click then adds a second record. Needs the
     marker to vanish while the chat is open; not seen live.

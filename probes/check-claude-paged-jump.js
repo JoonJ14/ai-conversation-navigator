@@ -107,6 +107,8 @@
 //               round 2's CRITICAL)
 //   PJ22 [guard] PJ20 with Q41 keyless, named by its text only: A40's flag makes "A#?". 372028e read only a question's id
 //               and placed it as A100 (Codex Tier 3 round 2's CRITICAL)
+//   PJ31 [new]  one merged row and the snapshot's last answer still being written, all loaded: Search lists it once.
+//               c66dc3e listed it twice (its row read as past the snapshot; GitHub Codex on PR #120)
 //   PJ10 [new]  the same paging with no marker in the feed (markup drift): Navigate to Q1 from the bottom
 //               lands Q1, or fails visibly with a toast and nothing resolved; never row 0 of the loaded part
 //               called Q1 (with no marker the count cannot see the paging: only the row's own key can)
@@ -166,6 +168,8 @@ function buildPayload(opts) {
             msgs.push(x); prev = x.uuid;
         }
     }
+    // PJ31: the snapshot ends in an answer still being written (no stop_reason yet), which the page draws.
+    if (opts && opts.tailUnfinished) { for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].sender === 'assistant') { msgs[i].stop_reason = null; break; } }
     msgs.forEach((m, i) => { m.index = 1000 + i * 3; m.created_at = '2026-12-01T00:00:00Z'; m.text = ''; });
     return { uuid: CONV, name: 'paged history checks', model: 'claude-opus-5-6', current_leaf_message_uuid: prev, chat_messages: msgs };
 }
@@ -268,6 +272,8 @@ const RUNS = [
     { id: 'BARE31', checks: ['PJ28'], via: 'flag', turn: 31, answer: true, start: 'none', loadAll: true, blind: [31, 58], bareAround: [31, 32] },
     { id: 'BARETAIL', checks: ['PJ29'], via: 'flagPartial', turn: 139, answer: true, start: 'none', pages: 2, bareAround: [135, 136, 137, 138, 139, 140] },
     { id: 'STALEBARE', checks: ['PJ30'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2, bareAround: [126], staleBare: true, atTop: true },
+    { id: 'SEARCHTAIL', checks: ['PJ31'], via: 'search', start: 'none', loadAll: true, blind: [31], tailUnfinished: true,
+      query: 'Answer number 140:' },
     { id: 'LEGACY125', checks: ['PJ15'], via: 'legacyTwin', turn: 125, answer: true, start: 'none', twin: true },
     { id: 'FLAG31B', checks: ['PJ17', 'PJ24'], via: 'flag', turn: 31, answer: true, start: 'none', loadAll: true, blind: [31, 58] },
     { id: 'WRONGKEY40', checks: ['PJ18'], via: 'flag', turn: 40, answer: true, start: 'none', loadAll: true, wrongKey: true },
@@ -409,7 +415,7 @@ async function runEngine(engine, opts) {
         let seed = null;
         // The questions the mock draws attachment-only (chipRows), files-only in the payload too.
         const chipTurns = R.bareAround || (R.via === 'blindBookmarks' && !R.noChips ? R.turns.map((t2) => t2 + 1) : null);
-        let payloadOverride = (R.blind || chipTurns) ? buildPayload({ blindAfter: R.blind || [], chipTurns: chipTurns || [] }) : null;
+        let payloadOverride = (R.blind || chipTurns) ? buildPayload({ blindAfter: R.blind || [], chipTurns: chipTurns || [], tailUnfinished: !!R.tailUnfinished }) : null;
         if (R.via === 'blindBookmarks') {
             seed = {};
             seed[CHAT_URL] = { bookmarks: R.turns.map((t, i) => ({ id: 'bm_blind' + t, schema: 2, entityType: 'ai-msg',
@@ -504,6 +510,20 @@ async function runEngine(engine, opts) {
                     await o.page.evaluate('window.__mockVirtualization.measureAll()');
                     await o.page.waitForTimeout(1500);
                 }
+            }
+            if (R.via === 'search') {
+                await o.page.evaluate("document.getElementById('acn-dot-search').click()");
+                await o.page.waitForTimeout(500);
+                await o.page.evaluate((q2) => {
+                    const i = document.getElementById('acn-search-input');
+                    i.value = q2; i.dispatchEvent(new Event('input', { bubbles: true }));
+                }, R.query);
+                await o.page.waitForTimeout(1200);
+                res.items = await o.page.evaluate(() => [].map.call(document.querySelectorAll('#acn-search-list .acn-qi'),
+                    (c) => (c.querySelector('.acn-qn') || {}).textContent || null));
+                res.tailMounted = await o.page.evaluate((k) => document.querySelectorAll('#mock-feed [data-turn-key="' + k + '"]').length === 1,
+                    keyOf(rowOfQ(TURNS) + 1));
+                return res;
             }
             if (R.via === 'blindBookmarks') {
                 await o.page.evaluate("document.getElementById('acn-dot-bookmarks').click()");
@@ -839,6 +859,14 @@ async function runEngine(engine, opts) {
                 'identity=' + (r.identity === wrong ? 'A99\'s uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cardsPartial));
             return;
         }
+        if (id === 'SEARCHTAIL') {
+            if (!r.items) return;
+            if (!precondition('P6:' + id, r.tailMounted === true, 'A140\'s row is not mounted at the bottom')) return;
+            check('PJ31', '[new] one merged row, the snapshot ending in A140 still being written, the whole history loaded: Search for its text lists it once (GitHub Codex on PR #120: twice, the copy numbered A#141)',
+                r.items.length === 1 && /^A#/.test(r.items[0] || ''),
+                'results=' + JSON.stringify(r.items));
+            return;
+        }
         if (id === 'LEGACY132') {
             if (!r.cardsAll) return;
             check('PJ25', '[new] a record from before v12.23 at row 15, below the load\'s first count (A132 then), is not proven once the rest is loaded and A8, its twin, sits at row 15: the card stays "A#?"',
@@ -1021,7 +1049,7 @@ if (require.main === module) (async () => {
     const arg = (n) => (argv.indexOf(n) !== -1 ? argv[argv.indexOf(n) + 1] : null);
     const b = arg('--browser') || 'chromium';
     const engines = b === 'all' ? ['chromium', 'firefox', 'webkit'] : b.split(',');
-    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16', 'PJ17', 'PJ18', 'PJ19', 'PJ20', 'PJ21', 'PJ22', 'PJ23', 'PJ24', 'PJ25', 'PJ26', 'PJ27', 'PJ28', 'PJ29', 'PJ30'];
+    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16', 'PJ17', 'PJ18', 'PJ19', 'PJ20', 'PJ21', 'PJ22', 'PJ23', 'PJ24', 'PJ25', 'PJ26', 'PJ27', 'PJ28', 'PJ29', 'PJ30', 'PJ31'];
     const only = arg('--only') ? arg('--only').split(',') : null;
     if (engines.some((e) => ['chromium', 'firefox', 'webkit'].indexOf(e) === -1)) {
         console.log('INVALID: --browser takes chromium, firefox, webkit or all; got ' + b);

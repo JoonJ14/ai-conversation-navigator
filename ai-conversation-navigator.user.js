@@ -12091,8 +12091,16 @@
             var liveByPath = {};
             var liveExtra  = [];
             var liveRows   = ciMountedRows();
+            // The snapshot's rows as the page numbers them (v12.24, GitHub Codex on PR #120): _ciSnapshotRows (the
+            // paged page's own numbering; merged answer entries take no row), plus the snapshot's last entry when
+            // it is an answer still being written, which the page draws though no stop_reason says so. Counted by
+            // _ciRenderable.length alone, that answer's row read as one past the snapshot and was listed twice.
+            var snapRows = _ciSnapshotRows();
+            var snapTail = _ciFullPath[_ciFullPath.length - 1];
+            if (snapTail && snapTail.sender === 'assistant' && !snapTail.stopReason) snapRows++;
             for (var lr = 0; lr < liveRows.length; lr++) {
-                if (liveRows[lr].isUser) continue;
+                // An attachment-only question's row is no answer (v12.24, Tier 3 round 4).
+                if (liveRows[lr].isUser || _ciRowIsBare(liveRows[lr].el)) continue;
                 var lNode = ciMessageNodeWithin(liveRows[lr].el);
                 if (!lNode) continue;
                 var lPath = ciResolvePathForRowStrict(liveRows[lr].dataIndex);
@@ -12102,7 +12110,7 @@
                 // as extra listed them twice, misnumbered, with the duplicate carrying no
                 // uuid (Codex). Only rows PROVEN beyond the snapshot qualify.
                 if (lPath !== null) liveByPath[lPath] = lNode;
-                else if (_ciRenderable && liveRows[lr].dataIndex >= _ciRenderable.length) {
+                else if (_ciRenderable && liveRows[lr].dataIndex >= snapRows) {
                     liveExtra.push(lNode);
                 }
             }

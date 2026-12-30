@@ -172,7 +172,7 @@ GitHub Actions runs on push/PR to `main`, and on `workflow_dispatch` (any branch
   + 2]. A probe that gains or loses checks moves its row on purpose; any other change to a row is a finding.
   (v12.22: `check-ctx-limit` 11 → 12, its new check L11, Fable 5.2's 1M window. v12.23: `check-ctx-limit` 12 → 15,
   L12-L14; `check-claude-far-jump` 8 → 25, the paged-history probe's 17 lines run inside it, DEC-075. v12.24:
-  `check-claude-far-jump` 25 → 40, the paged probe's 32 lines, DEC-076.)
+  `check-claude-far-jump` 25 → 41, the paged probe's 33 lines, DEC-076.)
 
   | probe | job, lane | chromium | firefox | webkit |
   |---|---|---|---|---|
@@ -190,7 +190,7 @@ GitHub Actions runs on push/PR to `main`, and on `workflow_dispatch` (any branch
   | `check-gpt-fallback` | `probes meter+jumps`, lane B | 9 | 9 | 9 |
   | `check-turn-counter` | `probes meter+jumps`, lane B | 9 | 9 | 9 |
   | `check-ctx-limit` | `probes meter+jumps`, lane B | 15 | 15 | 15 |
-  | `check-claude-far-jump` | `probes meter+jumps`, lane B | 40 | 40 | 40 |
+  | `check-claude-far-jump` | `probes meter+jumps`, lane B | 41 | 41 | 41 |
   | `check-tokenizer` | `probes meter+jumps`, lane B | 12 | — | — |
   | `check-subsegments` | `probes meter+jumps`, lane B | 7 | — | — |
   | `check-usage-state` | `probes meter+jumps`, lane B | 13 | — | — |
