@@ -83,6 +83,12 @@
 //               92-row page, with the twin hash (the fixture of PJ14): after a fresh load and the rest loaded by
 //               hand, A31 sits at row 61; the record stays "A#?". v12.22 passes it (its bound stays 32); v12.23
 //               without the stamp-less limit binds it to A31 (Codex Tier 3 round 5's CRITICAL)
+//   PJ16 [new]  the payload holds a second, completed answer entry after A31 and after A58 that the page draws no row
+//               for (live: chat 146d65d2, 124 rows for 126 entries), and the question after each target is attachment-only
+//               (no user-message node, as live after A19): the A19, A40 and A60 answer bookmarks, each clicked
+//               from the bottom (A19 on a fresh load), land their answers. v12.23 ended A19 nudge-cap with its row on
+//               screen: the bracket's far pair (the pinned tail) carried offset 2 against the adjacent question's 0, and
+//               the resolved row was called a guess (v12.24)
 //   PJ10 [new]  the same paging with no marker in the feed (markup drift): Navigate to Q1 from the bottom
 //               lands Q1, or fails visibly with a toast and nothing resolved; never row 0 of the loaded part
 //               called Q1 (with no marker the count cannot see the paging: only the row's own key can)
@@ -116,18 +122,28 @@ const uuidFor = (i) => CONV.slice(0, 24) + String(i).padStart(12, '0');
 const keyOf = (i) => (i % 2 === 0 ? uuidFor(i) : uuidFor(i - 1) + REPLY);
 const LIVE = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'claude-row-heights-3d7b6dc1.json'), 'utf8'));
 
-function buildPayload() {
+// blindAfter: turns after whose answer the payload holds a second, completed answer entry that the page draws no row
+// for (live, chat 146d65d2, 2026-12-30: 124 rows for 126 entries, the two such entries at path 62 and 115). The DOM rows
+// keep their uuids (uuidFor(row)); the extra entries get their own.
+function buildPayload(opts) {
+    const blind = (opts && opts.blindAfter) || [];
     const msgs = [];
     let prev = '00000000-0000-4000-8000-000000000000';
     for (let t = 1; t <= TURNS; t++) {
-        const q = { uuid: uuidFor(msgs.length), parent_message_uuid: prev, sender: 'human',
+        const q = { uuid: uuidFor((t - 1) * 2), parent_message_uuid: prev, sender: 'human',   // its DOM row's uuid
                     content: [{ type: 'text', text: 'Question number ' + t + ': how do I handle case ' + t + ' when the input is unusual?' + SUFFIX }],
                     attachments: [], files: [] };
         msgs.push(q); prev = q.uuid;
-        const a = { uuid: uuidFor(msgs.length), parent_message_uuid: prev, sender: 'assistant', stop_reason: 'end_turn',
+        const a = { uuid: uuidFor((t - 1) * 2 + 1), parent_message_uuid: prev, sender: 'assistant', stop_reason: 'end_turn',
                     content: [{ type: 'text', text: 'Answer number ' + t + ': validate the input first, then branch on the result.' }],
                     attachments: [], files: [] };
         msgs.push(a); prev = a.uuid;
+        if (blind.indexOf(t) !== -1) {
+            const x = { uuid: CONV.slice(0, 24) + 'ffff' + String(t).padStart(8, '0'), parent_message_uuid: prev, sender: 'assistant',
+                        stop_reason: 'end_turn', content: [{ type: 'text', text: 'A second answer entry after turn ' + t + ', drawn in the same row.' }],
+                        attachments: [], files: [] };
+            msgs.push(x); prev = x.uuid;
+        }
     }
     msgs.forEach((m, i) => { m.index = 1000 + i * 3; m.created_at = '2026-12-01T00:00:00Z'; m.text = ''; });
     return { uuid: CONV, name: 'paged history checks', model: 'claude-opus-5-6', current_leaf_message_uuid: prev, chat_messages: msgs };
@@ -145,6 +161,7 @@ ${bodyMatch ? bodyMatch[1] : mockHTML}
     var BODY = ${JSON.stringify(JSON.stringify(payload))};
     var SEED = ${JSON.stringify(seed ? JSON.stringify(seed) : null)};
     window.__acn = { toasts: [] };
+    if (${JSON.stringify(!!process.env.PAGED_DEBUG)}) localStorage.setItem('acnJumpDebug', '1');   // PAGED_DEBUG=1: the jump log
     if (SEED !== null) localStorage.setItem('__gmsync:acn-bookmarks-v1', JSON.stringify(SEED));
     window.GM_getValue = function (k, d) { var t = localStorage.getItem('__gmsync:' + k); return t === null ? d : JSON.parse(t); };
     window.GM_setValue = function (k, v) { localStorage.setItem('__gmsync:' + k, JSON.stringify(v)); };
@@ -221,6 +238,7 @@ const RUNS = [
     { id: 'FLAG125P', checks: ['PJ13'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2 },
     { id: 'TWIN125', checks: ['PJ14'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2, twin: true },
     { id: 'LEGACY125', checks: ['PJ15'], via: 'legacyTwin', turn: 125, answer: true, start: 'none', twin: true },
+    { id: 'BLIND', checks: ['PJ16'], via: 'blindBookmarks', start: 'bottom', blind: [31, 58], turns: [19, 40, 60] },
     { id: 'SWEEP', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true },
     { id: 'SWEEPM', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true, measureAll: true },
 ];
@@ -253,14 +271,14 @@ async function runEngine(engine, opts) {
         return false;
     }
 
-    async function openPage(seed, cfg) {
+    async function openPage(seed, cfg, payloadOverride) {
         // 943 x 770: the mock's scroller is then about the live 673 px (its header and input take the rest).
         const context = await browser.newContext({ viewport: { width: 943, height: 770 } });
         const page = await context.newPage();
         const logs = [], errors = [];
         page.on('console', (m) => logs.push(m.text()));
         page.on('pageerror', (e) => errors.push(String(e && e.message || e)));
-        const html = buildPage(raw, cfg || mockConfig, payload, seed);
+        const html = buildPage(raw, cfg || mockConfig, payloadOverride || payload, seed);
         await page.route('**/*', (route) => {
             if (/^https:\/\/claude\.ai\/chat\//.test(route.request().url())) {
                 route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }).catch(() => {});
@@ -336,6 +354,14 @@ async function runEngine(engine, opts) {
         const key = keyOf(row);
         const kind = R.answer ? 'answer' : 'question';
         let seed = null;
+        let payloadOverride = null;
+        if (R.via === 'blindBookmarks') {
+            payloadOverride = buildPayload({ blindAfter: R.blind });
+            seed = {};
+            seed[CHAT_URL] = { bookmarks: R.turns.map((t, i) => ({ id: 'bm_blind' + t, schema: 2, entityType: 'ai-msg',
+                contentHash: uuidFor(rowOfQ(t) + 1), msgUuid: uuidFor(rowOfQ(t) + 1), preview: 'Answer number ' + t, msgIndex: t - 1,
+                createdAt: 1792898179730 + i, platform: 'claude.ai', pendingHash: null, pendingSender: null, pendingOrdinal: -1, pendingRow: -1 })) };
+        }
         if (R.via === 'legacyTwin') {
             // As v12.22 saved an unplaced answer flag: a hash on its row, no uuid, no pendingShift. The hash is the
             // twin text's as this fixture renders it (PJ14's flag reads "e88db299@61").
@@ -358,6 +384,11 @@ async function runEngine(engine, opts) {
         let cfg = null;
         if (R.stall) cfg = Object.assign({}, mockConfig, { pagedHistory: { first: 32, page: 30, ms: 60000 } });
         else if (R.noMarker) cfg = Object.assign({}, mockConfig, { pagedHistory: { first: 32, page: 30, ms: 190, noMarker: true } });
+        else if (R.via === 'blindBookmarks') {
+            // Live (146d65d2): the question after A19 had no user-message node (an attachment-only question), so no pair
+            // above the target sat in the window and the bracket's far side was the pinned tail. The same after A40, A60.
+            cfg = Object.assign({}, mockConfig, { chipRows: R.turns.map((t) => rowOfQ(t + 1)) });
+        }
         else if (R.twin) {
             // A125 unplaceable at 92 rows: its question and the next one share a short text and carry no usable
             // key, so neither names an entry; A31 (message 61) and A125 (message 249) render the same text.
@@ -366,7 +397,7 @@ async function runEngine(engine, opts) {
             cfg = Object.assign({}, mockConfig, { turnKeys: tk, duplicateRows: [rowOfQ(125), rowOfQ(126)],
                                                   identicalAnswerRows: [rowOfQ(31) + 1, rowOfQ(125) + 1] });
         }
-        const o = await openPage(seed, cfg);
+        const o = await openPage(seed, cfg, payloadOverride);
         const res = { R, errors: o.errors, logs: o.logs };
         try {
             const rd = await ready(o.page, o.logs);
@@ -378,6 +409,33 @@ async function runEngine(engine, opts) {
                     await o.page.evaluate('window.__mockVirtualization.measureAll()');
                     await o.page.waitForTimeout(1500);
                 }
+            }
+            if (R.via === 'blindBookmarks') {
+                await o.page.evaluate("document.getElementById('acn-dot-bookmarks').click()");
+                await o.page.waitForTimeout(900);
+                res.cards = await o.page.evaluate(() => [].map.call(document.querySelectorAll('#acn-panel-bookmarks .acn-bk'),
+                    (x) => (x.querySelector('.acn-bk-type') || {}).textContent || null));
+                res.blind = [];
+                for (let i = 0; i < R.turns.length; i++) {
+                    const t = R.turns[i], key = keyOf(rowOfQ(t) + 1);
+                    await toBottom(o.page);
+                    const held = await o.page.evaluate('window.__mockVirtualization.heldBack()');
+                    await o.page.evaluate(() => { window.__acn.toasts = []; });
+                    await o.page.evaluate((idx) => document.querySelectorAll('#acn-panel-bookmarks .acn-bk')[idx].click(), i);
+                    await o.page.waitForTimeout(400);
+                    let last = null, still = 0;
+                    for (let k = 0; k < 600 && still < 16; k++) {
+                        const st = await o.page.evaluate(() => [document.getElementById('mock-scroll-container').scrollTop,
+                            !!document.querySelector('[data-acn-jumping="true"]')]);
+                        if (st[0] === last && !st[1]) still++; else { still = 0; last = st[0]; }
+                        await o.page.waitForTimeout(50);
+                    }
+                    const m = await o.page.evaluate(MEASURE + '(' + JSON.stringify({ key, kind: 'answer' }) + ')');
+                    await o.page.waitForTimeout(1500);
+                    const m2 = await o.page.evaluate(MEASURE + '(' + JSON.stringify({ key, kind: 'answer' }) + ')');
+                    res.blind.push({ turn: t, heldAtClick: held, settled: still >= 16, inView: m.inView && m2.inView, toasts: m2.toasts.length, offTop: m2.offTop });
+                }
+                return res;
             }
             if (R.via === 'legacyTwin') {
                 res.heldAfter = await loadAllByHand(o.page);
@@ -578,6 +636,15 @@ async function runEngine(engine, opts) {
 
     function judge(r) {
         const id = r.R.id;
+        if (id === 'BLIND') {
+            if (!r.blind) return;
+            const okOne = (x) => x.settled && x.inView && x.toasts === 0;
+            check('PJ16', '[new] a second answer entry drawn in the same row (twice): the A19, A40 and A60 bookmarks from the bottom land their answers, no toast',
+                !!r.cards && r.cards.length === 3 && r.blind.length === 3 && r.blind[0].heldAtClick > 0 && r.blind.every(okOne),
+                'cards=' + JSON.stringify(r.cards) + ' ' + r.blind.map((x) => 'A' + x.turn + (okOne(x) ? ' ok' : ' FAIL') + ' (held at click=' + x.heldAtClick +
+                    ' inView=' + x.inView + ' offTop=' + x.offTop + ' toasts=' + x.toasts + (x.settled ? '' : ' never settled') + ')').join(', '));
+            return;
+        }
         if (id === 'LEGACY125') {
             if (!r.cardsAll) return;
             check('PJ15', '[guard] a record from before v12.23 at row 61 is not proven by the twin now at row 61: the card stays "A#?"',
@@ -697,7 +764,7 @@ if (require.main === module) (async () => {
     const arg = (n) => (argv.indexOf(n) !== -1 ? argv[argv.indexOf(n) + 1] : null);
     const b = arg('--browser') || 'chromium';
     const engines = b === 'all' ? ['chromium', 'firefox', 'webkit'] : b.split(',');
-    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15'];
+    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16'];
     const only = arg('--only') ? arg('--only').split(',') : null;
     if (engines.some((e) => ['chromium', 'firefox', 'webkit'].indexOf(e) === -1)) {
         console.log('INVALID: --browser takes chromium, firefox, webkit or all; got ' + b);

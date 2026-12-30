@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Conversation Navigator
 // @namespace    http://tampermonkey.net/
-// @version      12.23
+// @version      12.24
 // @description  Orbital navigation interface for AI chat platforms — Claude, ChatGPT, Grok, Gemini, Bolt, Lovable, Replit, V0, Base44, Emergent, Perplexity, and Firebase Studio
 // @match        https://claude.ai/*
 // @match        https://chatgpt.com/*
@@ -51,7 +51,7 @@
     // ============================================================
     // VERSION
     // ============================================================
-    var ACN_VERSION = '12.23';
+    var ACN_VERSION = '12.24';
 
     // ============================================================
     // i18n — internationalization string table
@@ -5687,6 +5687,31 @@
         return false;
     }
 
+    // An answer's row by its December key (v12.24): Claude's answer row carries its QUESTION's uuid plus a
+    // suffix as data-turn-key ("<uuid>-hub-reply", live, 2026-12-29/30), so the first answer after a question is
+    // the one mounted row whose key starts with that question's uuid and goes on. Answers have no text match (their
+    // activity line), and live a landing re-located by pairs alone lost A19 once its question scrolled out of the
+    // mounted rows (chat 146d65d2: a second answer entry drawn in the same row offset the far pairs). Only the
+    // answer that directly follows its question: a second answer entry shares that row. Exactly one row, or null.
+    function ciAnswerRowByKey(rows, targetIdx) {
+        if (!_ciFullPath || !rows || targetIdx < 1) return null;
+        var t = _ciFullPath[targetIdx], q = _ciFullPath[targetIdx - 1];
+        if (!t || t.sender === 'human' || !q || q.sender !== 'human' || !q.uuid || !CI_UUID_RE.test(q.uuid)) return null;
+        var hit = null;
+        for (var i = 0; i < rows.length; i++) {
+            if (rows[i].isUser) continue;
+            var ks = rows[i].el.querySelectorAll('[data-turn-key]'), mine = false;
+            for (var j = 0; j < ks.length; j++) {
+                var k = ks[j].getAttribute('data-turn-key') || '';
+                if (k.length > 36 && k.slice(0, 36) === q.uuid) { mine = true; break; }
+            }
+            if (!mine) continue;
+            if (hit) return null;   // two rows claim it: neither
+            hit = rows[i];
+        }
+        return hit;
+    }
+
     // True when a row carries a key that names another message than path entry targetIdx (v12.23).
     // A question's row carries its own uuid; an answer's (December 2026, live) its QUESTION's uuid
     // followed by a suffix ("-hub-reply"). So a key names the target when it is the target's uuid,
@@ -6090,6 +6115,10 @@
     // which is what makes this the verification as well as the resolution.
     function ciMatchTargetInWindow(targetFullPathIdx, rows, U) {
         if (!_ciFullPath) return null;
+        // An answer by its own row's key first (v12.24): the settle loop and every re-location of a landing
+        // (ciResolveMountedByPathIndex) come through here.
+        var byKey = ciAnswerRowByKey(rows, targetFullPathIdx);
+        if (byKey) return byKey;
         var entry = _ciFullPath[targetFullPathIdx];
         if (!entry || (entry.textSource && entry.textSource !== 'content')) return null;
         var key = _normalizeKey(entry.text || '');
