@@ -5699,9 +5699,10 @@
         var t = _ciFullPath[targetIdx], q = _ciFullPath[targetIdx - 1];
         if (!t || t.sender !== 'assistant' || !ciEntryRenders(t)) return null;
         if (!q || q.sender !== 'human' || !q.uuid || !CI_UUID_RE.test(q.uuid)) return null;
-        var hit = null, byRow = null, i;
+        var hit = null, byRow = null, bound = _ciSnapshotRows(), i;
         for (i = 0; i < rows.length; i++) {
-            if (rows[i].isUser) continue;
+            // As ciAnswerMap: a row past the fetched snapshot shows something the index does not hold.
+            if (rows[i].isUser || !(rows[i].dataIndex < bound)) continue;
             var ks = rows[i].el.querySelectorAll('[data-turn-key]'), mine = false;
             for (var j = 0; j < ks.length; j++) {
                 var k = ks[j].getAttribute('data-turn-key') || '';
@@ -5719,18 +5720,30 @@
     // The guards the id route applies, for an answer row placed by its December key at path ap (v12.24):
     // true (no identity) when the row also carries a key naming another message (ciRowNamesOther); when its
     // position is trusted and names another entry (ciRowIdPathChecked's -2); when the question row right above
-    // has a checked id that is not the key's question (another question, one the index does not hold, one out
-    // of position, or one edited under its key); or when a question row next to it is stale against its
-    // anchor (as _ciAnswerPathForRow). byRow maps a dataIndex to its mounted row.
+    // has a checked id that is not the key's question, or the question row right below one that is not the
+    // next question after ap (another question, one the index does not hold, one out of position, or one
+    // edited under its key; the mounted window often holds only one of the two); or when a question row next
+    // to it is stale against its anchor (as _ciAnswerPathForRow, after ciAnchorsFresh has dropped anchors a
+    // page of older history made stale, as ciResolvePathForRowStrict does first there). byRow maps a dataIndex
+    // to its mounted row.
     function _ciKeyedAnswerRefused(el, di, ap, byRow) {
         if (ciRowNamesOther(el, ap)) return true;
         if (!_ciPredicateWarned && _ciRenderable && di < _ciRenderable.length &&
             _ciRenderable[di] !== ap && ciTotalRows() === _ciRenderable.length) return true;
-        var above = byRow[di - 1], below = byRow[di + 1];
+        var above = byRow[di - 1], below = byRow[di + 1], qp;
         if (above && above.isUser) {
-            var qp = ciRowIdPathChecked(above.el, above.dataIndex);
+            qp = ciRowIdPathChecked(above.el, above.dataIndex);
             if (qp !== null && qp !== ap - 1) return true;
         }
+        if (below && below.isUser) {
+            // The next question after ap; -1 when ap is the path's last entry (a prompt sent since is not on
+            // the path either: ciRowIdPathChecked's -1).
+            var next = -1;
+            for (var j = ap + 1; j < _ciFullPath.length; j++) if (_ciFullPath[j].sender === 'human') { next = j; break; }
+            qp = ciRowIdPathChecked(below.el, below.dataIndex);
+            if (qp !== null && qp !== next) return true;
+        }
+        ciAnchorsFresh();
         return _ciQuestionPathNow(above) === false || _ciQuestionPathNow(below) === false;
     }
 
@@ -5740,15 +5753,16 @@
     // renders, or two keys disagree.
     function ciAnswerPathByKey(rowEl) {
         if (!_ciFullPath || !rowEl || !rowEl.querySelectorAll) return null;
-        if (_ciUuidPathMemo.gen !== _ciIndexGen || _ciUuidPathMemo.path !== _ciFullPath) {
-            var m = {};
-            for (var x = 0; x < _ciFullPath.length; x++) if (_ciFullPath[x].uuid) m[_ciFullPath[x].uuid] = x;
-            _ciUuidPathMemo = { gen: _ciIndexGen, path: _ciFullPath, map: m };
-        }
         var ks = rowEl.querySelectorAll('[data-turn-key]'), found = null;
         for (var i = 0; i < ks.length; i++) {
             var k = ks[i].getAttribute('data-turn-key') || '';
             if (k.length <= 36 || !CI_UUID_RE.test(k.slice(0, 36))) continue;
+            // Built only for a December key, as ciRowIdPath builds it only for a usable one.
+            if (_ciUuidPathMemo.gen !== _ciIndexGen || _ciUuidPathMemo.path !== _ciFullPath) {
+                var m = {};
+                for (var x = 0; x < _ciFullPath.length; x++) if (_ciFullPath[x].uuid) m[_ciFullPath[x].uuid] = x;
+                _ciUuidPathMemo = { gen: _ciIndexGen, path: _ciFullPath, map: m };
+            }
             if (!Object.prototype.hasOwnProperty.call(_ciUuidPathMemo.map, k.slice(0, 36))) continue;
             var qp = _ciUuidPathMemo.map[k.slice(0, 36)], ap = qp + 1;
             if (_ciFullPath[qp].sender !== 'human') continue;

@@ -98,6 +98,9 @@
 //               placement by key) placed it as A100 (Tier 2 of the v12.24 review)
 //   PJ19 [guard] the same rows, A40's row on screen: the A100 bookmark lands A100's own row, no toast. 1f2cb0e's key
 //               match took A40's row, the only one claiming A100
+//   PJ20 [guard] the same wrong key with two merged rows (the predicate warns, so the position is not trusted) and
+//               A40's row at the window's top (Q40 not mounted, Q41 below): its flag makes "A#?". 2022d4f checked only
+//               the question row above and placed it as A100 (Codex Tier 3 round 1's CRITICAL)
 //   PJ10 [new]  the same paging with no marker in the feed (markup drift): Navigate to Q1 from the bottom
 //               lands Q1, or fails visibly with a toast and nothing resolved; never row 0 of the loaded part
 //               called Q1 (with no marker the count cannot see the paging: only the row's own key can)
@@ -249,6 +252,7 @@ const RUNS = [
     { id: 'LEGACY125', checks: ['PJ15'], via: 'legacyTwin', turn: 125, answer: true, start: 'none', twin: true },
     { id: 'FLAG31B', checks: ['PJ17'], via: 'flag', turn: 31, answer: true, start: 'none', loadAll: true, blind: [31, 58] },
     { id: 'WRONGKEY40', checks: ['PJ18'], via: 'flag', turn: 40, answer: true, start: 'none', loadAll: true, wrongKey: true },
+    { id: 'WRONGKEY40T', checks: ['PJ20'], via: 'flag', turn: 40, answer: true, start: 'none', loadAll: true, wrongKey: true, blind: [31, 58], atTop: true },
     { id: 'WRONGKEY100', checks: ['PJ19'], via: 'blindBookmarks', start: 'none', turns: [100], loadAll: true, wrongKey: true },
     { id: 'BLIND', checks: ['PJ16'], via: 'blindBookmarks', start: 'bottom', blind: [31, 58], turns: [19, 40, 60] },
     { id: 'SWEEP', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true },
@@ -446,7 +450,13 @@ async function runEngine(engine, opts) {
                     else await toBottom(o.page);
                     const held = await o.page.evaluate('window.__mockVirtualization.heldBack()');
                     await o.page.evaluate(() => { window.__acn.toasts = []; document.getElementById('acn-zone').removeAttribute('data-acn-jump-resolved'); });
-                    await o.page.evaluate((idx) => document.querySelectorAll('#acn-panel-bookmarks .acn-bk')[idx].click(), i);
+                    const clicked = await o.page.evaluate((idx) => {
+                        const c = document.querySelectorAll('#acn-panel-bookmarks .acn-bk')[idx];
+                        if (!c) return false;
+                        c.click();
+                        return true;
+                    }, i);
+                    if (!clicked) { res.blind.push({ turn: t, heldAtClick: held, settled: false, inView: false, toasts: 0, offTop: null, resolved: null, noCard: true }); continue; }
                     await o.page.waitForTimeout(400);
                     let last = null, still = 0;
                     for (let k = 0; k < 600 && still < 16; k++) {
@@ -573,6 +583,23 @@ async function runEngine(engine, opts) {
             if (R.via === 'flag') {
                 const inV = await bringIntoView(o.page, key, kind, row);
                 if (!precondition('P3:' + R.id, inV, 'A' + R.turn + '\'s answer could not be brought into view')) return res;
+                if (R.atTop) {
+                    // The row at the scroller's top, so the mock mounts it and the rows below it, not the question above.
+                    for (let k = 0; k < 3; k++) {
+                        await o.page.evaluate((k2) => {
+                            const sc = document.getElementById('mock-scroll-container');
+                            const n = document.querySelector('#mock-feed [data-turn-key="' + k2 + '"]').closest('[data-index]');
+                            sc.scrollTop = sc.scrollTop + (n.getBoundingClientRect().top - sc.getBoundingClientRect().top) + 5;
+                        }, key);
+                        await o.page.waitForTimeout(400);
+                    }
+                    const m = await o.page.evaluate((a) => {
+                        const has = (i) => !!document.querySelector('#mock-feed [data-index="' + i + '"]');
+                        return { q: has(a.q), a: has(a.a), next: has(a.next) };
+                    }, { q: rowOfQ(R.turn), a: row, next: rowOfQ(R.turn + 1) });
+                    if (!precondition('P5:' + R.id, !m.q && m.a && m.next, 'mounted: its question ' + m.q + ', the answer ' + m.a +
+                        ', the next question ' + m.next + ' (want false, true, true)')) return res;
+                }
                 await o.page.waitForTimeout(1500);   // a scan places the mounted answer
                 res.identity = await o.page.evaluate((k) => {
                     const keyed = document.querySelectorAll('#mock-feed [data-turn-key="' + k + '"]');
@@ -664,11 +691,11 @@ async function runEngine(engine, opts) {
         const id = r.R.id;
         if (id === 'BLIND') {
             if (!r.blind) return;
-            const okOne = (x) => x.settled && x.inView && x.toasts === 0;
+            const okOne = (x) => x.settled && x.inView && x.toasts === 0 && x.resolved === String(rowOfQ(x.turn) + 1);
             check('PJ16', '[new] a second answer entry drawn in the same row (twice): the A19, A40 and A60 bookmarks from the bottom land their answers, no toast',
                 !!r.cards && r.cards.length === 3 && r.blind.length === 3 && r.blind[0].heldAtClick > 0 && r.blind.every(okOne),
                 'cards=' + JSON.stringify(r.cards) + ' ' + r.blind.map((x) => 'A' + x.turn + (okOne(x) ? ' ok' : ' FAIL') + ' (held at click=' + x.heldAtClick +
-                    ' inView=' + x.inView + ' offTop=' + x.offTop + ' toasts=' + x.toasts + (x.settled ? '' : ' never settled') + ')').join(', '));
+                    ' resolved=' + x.resolved + ' inView=' + x.inView + ' offTop=' + x.offTop + ' toasts=' + x.toasts + (x.noCard ? ' no card' : '') + (x.settled ? '' : ' never settled') + ')').join(', '));
             return;
         }
         if (id === 'LEGACY125') {
@@ -714,6 +741,13 @@ async function runEngine(engine, opts) {
         if (id === 'WRONGKEY40') {
             if (!r.cards) return;
             check('PJ18', '[guard] an answer row showing a far answer\'s December key (A40\'s row, Q100\'s key) is not placed as A100: its flag makes "A#?", never "Answer to Q#100"',
+                r.flagged === 'clicked' && /@/.test(r.identity || '') && r.cards.length === 1 && r.cards[0] === 'A#?',
+                'identity=' + (r.identity === uuidFor(rowOfQ(100) + 1) ? 'A100\'s uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cards));
+            return;
+        }
+        if (id === 'WRONGKEY40T') {
+            if (!r.cards) return;
+            check('PJ20', '[guard] the same wrong key with merged rows (the position untrusted) and A40\'s row at the window\'s top (Q40 not mounted, Q41 below it): its flag makes "A#?", never "Answer to Q#100"',
                 r.flagged === 'clicked' && /@/.test(r.identity || '') && r.cards.length === 1 && r.cards[0] === 'A#?',
                 'identity=' + (r.identity === uuidFor(rowOfQ(100) + 1) ? 'A100\'s uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cards));
             return;
@@ -815,7 +849,7 @@ if (require.main === module) (async () => {
     const arg = (n) => (argv.indexOf(n) !== -1 ? argv[argv.indexOf(n) + 1] : null);
     const b = arg('--browser') || 'chromium';
     const engines = b === 'all' ? ['chromium', 'firefox', 'webkit'] : b.split(',');
-    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16', 'PJ17', 'PJ18', 'PJ19'];
+    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16', 'PJ17', 'PJ18', 'PJ19', 'PJ20'];
     const only = arg('--only') ? arg('--only').split(',') : null;
     if (engines.some((e) => ['chromium', 'firefox', 'webkit'].indexOf(e) === -1)) {
         console.log('INVALID: --browser takes chromium, firefox, webkit or all; got ' + b);
