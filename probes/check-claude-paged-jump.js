@@ -73,6 +73,12 @@
 //               past the load-time count of 32) binds at once, its card "Answer to Q#125" and its host's uuid;
 //               after the rest is loaded the card still names A125 (v12.22: "A#?", a row number from the partial
 //               numbering that a twin could later prove; Codex Tier 3 round 1's CRITICAL)
+//   PJ14 [guard] a stored row is read only at its own row count: two pages loaded by hand, A125's answer made
+//               unplaceable (Q125 and Q126 with the same short text and no usable key) and given the same text
+//               as A31; its flag makes an unbound record (row 61 of 92); after the rest is loaded, row 61 shows
+//               A31, the twin. The record must stay unbound ("A#?"), never "Answer to Q#31". v12.22 passes it
+//               (its bound stays 32, so row 61 is never placed); v12.23 without _bmRowValid binds it to A31
+//               (Codex Tier 3 rounds 2 and 3: a stored row read in another numbering)
 //   PJ10 [new]  the same paging with no marker in the feed (markup drift): Navigate to Q1 from the bottom
 //               lands Q1, or fails visibly with a toast and nothing resolved; never row 0 of the loaded part
 //               called Q1 (with no marker the count cannot see the paging: only the row's own key can)
@@ -209,6 +215,7 @@ const RUNS = [
     { id: 'STALL1', checks: ['PJ9'], via: 'nav', turn: 1, start: 'bottom', held: true, stall: true },
     { id: 'NOMARK1', checks: ['PJ10'], via: 'nav', turn: 1, start: 'bottom', held: true, noMarker: true },
     { id: 'FLAG125P', checks: ['PJ13'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2 },
+    { id: 'TWIN125', checks: ['PJ14'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2, twin: true },
     { id: 'SWEEP', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true },
     { id: 'SWEEPM', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true, measureAll: true },
 ];
@@ -292,7 +299,7 @@ async function runEngine(engine, opts) {
         }
     }
     // Brings the target's node into the middle of the view (FLAG70), re-applied until the mock leaves it there.
-    async function bringIntoView(page, key, kind) {
+    async function bringIntoView(page, key, kind, wantRow) {
         for (let k = 0; k < 40; k++) {
             const st = await page.evaluate((a) => {
                 const sc = document.getElementById('mock-scroll-container');
@@ -312,7 +319,7 @@ async function runEngine(engine, opts) {
                 if (off >= 40 && off <= 200) return 'ok';
                 sc.scrollTop = sc.scrollTop + off - 100;
                 return 'moved';
-            }, { key, kind, row: rowOfQ(70) + 1 });
+            }, { key, kind, row: wantRow !== undefined ? wantRow : rowOfQ(70) + 1 });
             if (st === 'ok') return true;
             await page.waitForTimeout(250);
         }
@@ -335,8 +342,18 @@ async function runEngine(engine, opts) {
                     msgIndex: R.turn - 1, createdAt: 1792898179730, platform: 'claude.ai',
                     pendingHash: null, pendingSender: null, pendingOrdinal: -1, pendingRow: -1 }] };
         }
-        const o = await openPage(seed, R.stall ? Object.assign({}, mockConfig, { pagedHistory: { first: 32, page: 30, ms: 60000 } })
-            : R.noMarker ? Object.assign({}, mockConfig, { pagedHistory: { first: 32, page: 30, ms: 190, noMarker: true } }) : null);
+        let cfg = null;
+        if (R.stall) cfg = Object.assign({}, mockConfig, { pagedHistory: { first: 32, page: 30, ms: 60000 } });
+        else if (R.noMarker) cfg = Object.assign({}, mockConfig, { pagedHistory: { first: 32, page: 30, ms: 190, noMarker: true } });
+        else if (R.twin) {
+            // A125 unplaceable at 92 rows: its question and the next one share a short text and carry no usable
+            // key, so neither names an entry; A31 (message 61) and A125 (message 249) render the same text.
+            const tk = turnKeys.slice();
+            tk[rowOfQ(125)] = 'not-a-uuid-125'; tk[rowOfQ(126)] = 'not-a-uuid-126';
+            cfg = Object.assign({}, mockConfig, { turnKeys: tk, duplicateRows: [rowOfQ(125), rowOfQ(126)],
+                                                  identicalAnswerRows: [rowOfQ(31) + 1, rowOfQ(125) + 1] });
+        }
+        const o = await openPage(seed, cfg);
         const res = { R, errors: o.errors, logs: o.logs };
         try {
             const rd = await ready(o.page, o.logs);
@@ -414,6 +431,11 @@ async function runEngine(engine, opts) {
                 res.heldAtFlag = held;
                 res.cardsPartial = await cards();
                 res.heldAfter = await loadAllByHand(o.page);
+                if (R.twin) {
+                    // The twin's row (A31, message 61, row 61 now) on screen, so a proof by row can run on it.
+                    res.twinShown = await bringIntoView(o.page, keyOf(rowOfQ(31) + 1), 'answer', rowOfQ(31) + 1);
+                    await o.page.waitForTimeout(2000);
+                }
                 res.cardsAll = await cards();
                 return res;
             }
@@ -533,6 +555,15 @@ async function runEngine(engine, opts) {
 
     function judge(r) {
         const id = r.R.id;
+        if (id === 'TWIN125') {
+            if (!r.cardsAll) return;
+            check('PJ14', '[guard] an unbound record taken at 92 rows is not proven at 280 by the twin now at its row: the card stays "A#?"',
+                r.heldAtFlag === ROWS - 92 && r.flagged === 'clicked' && /@/.test(r.identity || '') && r.heldAfter === 0 && r.twinShown === true &&
+                r.cardsPartial.length === 1 && r.cardsAll.length === 1 && r.cardsAll[0] === 'A#?',
+                'identity at the flag=' + JSON.stringify(r.identity) + ' cards partial=' + JSON.stringify(r.cardsPartial) +
+                ' all=' + JSON.stringify(r.cardsAll) + ' heldAtFlag=' + r.heldAtFlag + ' heldAfter=' + r.heldAfter + ' twin shown=' + r.twinShown);
+            return;
+        }
         if (id === 'FLAG125P') {
             if (!r.cardsAll) return;
             const want = uuidFor(rowOfQ(125) + 1);
@@ -636,7 +667,7 @@ if (require.main === module) (async () => {
     const arg = (n) => (argv.indexOf(n) !== -1 ? argv[argv.indexOf(n) + 1] : null);
     const b = arg('--browser') || 'chromium';
     const engines = b === 'all' ? ['chromium', 'firefox', 'webkit'] : b.split(',');
-    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13'];
+    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14'];
     const only = arg('--only') ? arg('--only').split(',') : null;
     if (engines.some((e) => ['chromium', 'firefox', 'webkit'].indexOf(e) === -1)) {
         console.log('INVALID: --browser takes chromium, firefox, webkit or all; got ' + b);
