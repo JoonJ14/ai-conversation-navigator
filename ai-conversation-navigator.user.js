@@ -4838,7 +4838,14 @@
             if (!el || !el.isConnected) { finish(false, null, 'lost'); return; }
             var cr = container.getBoundingClientRect(), er = el.getBoundingClientRect();
             var block = opts.block || (er.height > container.clientHeight * 0.8 ? 'start' : 'center');
-            var lead = block === 'start' ? 0 : (container.clientHeight - er.height) / 2;
+            // Claude's scroller declares the header over its top as scroll-padding-top (live: 45 px,
+            // the header 0-45 px, 2026-12-29): a target that lands by its top lands below it, or its
+            // first lines sit under the header (v12.23). Only on Claude; elsewhere as before.
+            var padTop = 0;
+            if (block === 'start' && a && a.id === 'claude') {
+                try { padTop = parseFloat(getComputedStyle(container).scrollPaddingTop) || 0; } catch (e) { padTop = 0; }
+            }
+            var lead = block === 'start' ? padTop : (container.clientHeight - er.height) / 2;
             var max = Math.max(0, container.scrollHeight - container.clientHeight);
             var want = Math.max(0, Math.min(max, Math.round(container.scrollTop +
                                 (er.top - cr.top - container.clientTop) - lead)));
@@ -5633,7 +5640,12 @@
     // chat's start (a predicate that over-counts would otherwise page again, to its stall limit, on
     // every jump).
     function ciHistoryPartial() {
-        if (!_ciRenderable || !_ciRenderable.length || !ciHistoryMarker()) return false;
+        if (!_ciRenderable || !_ciRenderable.length) return false;
+        var m = ciHistoryMarker();
+        if (!m) return false;
+        // "held": older history waits, whatever the count says (rows sent after the fetch can make
+        // up the difference: a 34-row snapshot with 32 loaded and one new turn reads 34).
+        if (m.getAttribute('data-older') === 'held') return true;
         var t = ciTotalRows();
         if (t === null || t >= _ciRenderable.length) return false;
         return _ciHistoryStartRows !== t;
@@ -5655,17 +5667,28 @@
         return false;
     }
 
-    // True when a row carries a key that names another message than path entry targetIdx (v12.23):
-    // another message's uuid, or the target question's answer ("<uuid>-hub-reply", live). A row with
-    // no key, or a key that is not uuid-shaped, says nothing: false, as before.
+    // True when a row carries a key that names another message than path entry targetIdx (v12.23).
+    // A question's row carries its own uuid; an answer's (December 2026, live) its QUESTION's uuid
+    // followed by a suffix ("-hub-reply"). So a key names the target when it is the target's uuid,
+    // or, for an answer, its own question's uuid with a suffix; any other uuid-shaped key names
+    // another message (the target question's answer row included). A row with no key, or a key that
+    // is not uuid-shaped, says nothing: false, as before.
     function ciRowNamesOther(rowEl, targetIdx) {
         if (!rowEl || !rowEl.querySelectorAll || !_ciFullPath || !_ciFullPath[targetIdx]) return false;
-        var want = _ciFullPath[targetIdx].uuid;
+        var target = _ciFullPath[targetIdx], want = target.uuid, qUuid = null, j;
+        if (target.sender !== 'human') {
+            for (j = targetIdx - 1; j >= 0; j--) {
+                if (_ciFullPath[j].sender === 'human') { qUuid = _ciFullPath[j].uuid; break; }
+            }
+        }
         var ks = rowEl.querySelectorAll('[data-turn-key]');
         for (var i = 0; i < ks.length; i++) {
             var k = ks[i].getAttribute('data-turn-key') || '';
-            if (!CI_UUID_RE.test(k.slice(0, 36))) continue;
-            if (k !== want) return true;
+            var u = k.slice(0, 36);
+            if (!CI_UUID_RE.test(u)) continue;
+            if (k === want) continue;
+            if (qUuid && k.length > 36 && u === qUuid) continue;
+            return true;
         }
         return false;
     }
@@ -5710,10 +5733,10 @@
                     // ciRecordAnchor would drop them on its own, with a NON-MONOTONIC warning per page.
                     ciResetAnchors();
                 }
-                if (rows >= _ciRenderable.length) { end('loaded'); return; }
                 var m = ciHistoryMarker();
                 if (!m) { end('no-marker'); return; }
                 var held = m.getAttribute('data-older') === 'held';
+                if (rows >= _ciRenderable.length && !held) { end('loaded'); return; }
                 var spin = m.querySelector('[role="status"]');
                 if (!held && !(spin && spin.children.length)) {
                     if (idleSince === null) idleSince = Date.now();
@@ -6042,6 +6065,9 @@
         var hits = [], i;
         for (i = 0; i < rows.length; i++) {
             if (rows[i].isUser !== wantUser) continue;
+            // A row whose own key names another message is not the target, whatever its text reads
+            // (v12.23: after a stalled page-in, row 0 of a partial page can render the same text).
+            if (ciRowNamesOther(rows[i].el, targetFullPathIdx)) continue;
             var inner = wantUser
                 ? rows[i].el.querySelector('[data-testid="user-message"]')
                 : ciMessageNodeWithin(rows[i].el);
@@ -6629,6 +6655,23 @@
     // The fetched snapshot's row count, as _ciMergeLiveMessages computes it: a row at or past it
     // shows something the index does not hold yet.
     function _ciSnapshotRows() {
+        // Claude's paged page (v12.23, DEC-075): rows are numbered within what is loaded, so the
+        // count taken at load (the first page's) is no boundary once older pages arrive. The newest
+        // mounted question with a usable id on the path (the pinned tail is mounted at every
+        // position) gives the offset: its row, against its position among the rendered entries.
+        // The snapshot's rows end that many rows before the snapshot's own count. Any load level,
+        // a page loaded by hand included.
+        if (_ciPredicateWarned && _ciRenderable && ciHistoryMarker()) {
+            var rows = ciMountedRows();
+            for (var i = rows.length - 1; i >= 0; i--) {
+                if (!rows[i].isUser) continue;
+                var p = ciRowIdPath(rows[i].el);
+                if (p === null || p < 0) continue;
+                var rp = _ciRenderable.indexOf(p);
+                if (rp < rows[i].dataIndex) break;   // not a prefix held back: fall through
+                return _ciRenderable.length - (rp - rows[i].dataIndex);
+            }
+        }
         return _ciPredicateWarned && _ciRowsAtBuild !== null
             ? Math.min(_ciRowsAtBuild, _ciRenderable.length)
             : _ciRenderable.length;
@@ -6780,7 +6823,10 @@
         _ciLastJumpToken = myToken;
         orbSetJumpBusyFor(myToken, true);
         var fromBottom = container.scrollHeight - container.scrollTop;
+        var path0 = location.pathname;
         function restore() {
+            // Not into another chat: the scroller can be reused across a switch.
+            if (location.pathname !== path0) return;
             try { if (container.isConnected) ciMoveTo(container, container.scrollHeight - fromBottom); } catch (e) {}
         }
         var userScrolled = false;
@@ -6808,6 +6854,8 @@
         ciPre('history: paging in before the jump to p=' + targetFullPathIdx + ' (' + ciTotalRows() + ' of ' +
               _ciRenderable.length + ' rows loaded)');
         ciPageHistoryIn(container, function () {
+            // Another chat: the user moved on (the scan that invalidates the index may not have run yet).
+            if (location.pathname !== path0) return 'superseded';
             if (myToken !== _ciJumpToken) return 'superseded';
             if (userScrolled) return 'user';
             if (!container.isConnected) return 'container-gone';
@@ -7145,12 +7193,12 @@
                         var curPx = Math.round(container.scrollTop);
                         var winLo = rows[0].dataIndex, winHi = rows[rows.length - 1].dataIndex;
                         // Ignore the pinned tail when judging which side we landed on.
-                        var mainHi = winHi;
-                        for (k = rows.length - 1; k > 0; k--) {
-                            if (rows[k].dataIndex - rows[k - 1].dataIndex > 1) {
-                                mainHi = rows[k - 1].dataIndex;
-                            } else break;
-                        }
+                        // The cluster in view, not a walk back from the last row: that walk stopped at
+                        // the first adjacent pair, so a tail of more than one row (live: 4) left mainHi
+                        // at the last row and the lower bracket was never recorded (v12.23).
+                        var clB = ciSelectCluster(container, rows);
+                        var mainHi = clB ? clB.hi : winHi;
+                        if (clB) winLo = clB.lo;
                         if (mainHi < res)      { if (brkLoPx === null || curPx > brkLoPx) brkLoPx = curPx; }
                         else if (winLo > res)  { if (brkHiPx === null || curPx < brkHiPx) brkHiPx = curPx; }
                         if (brkLoPx !== null && brkHiPx !== null && brkHiPx - brkLoPx > 4) {
@@ -7785,9 +7833,9 @@
                 // index, so it never went provisional (Codex R12 :3388). The measured
                 // capture survives only as the fallback once the predicate has been
                 // caught wrong, where the smaller of the two bounds is honest.
-                var newBound = _ciPredicateWarned && _ciRowsAtBuild !== null
-                    ? Math.min(_ciRowsAtBuild, _ciRenderable.length)
-                    : _ciRenderable.length;
+                // _ciSnapshotRows: the same bound, and on Claude's paged page (v12.23) the
+                // snapshot's rows in the page's current numbering.
+                var newBound = _ciSnapshotRows();
                 if (mDi < newBound) continue;                          // within indexed range
                 if (ciResolvePathForRowStrict(mDi) !== null) continue; // anchored: known
                 var mNode = mrRows[mr].el.querySelector('[data-testid="user-message"]');
@@ -13316,6 +13364,8 @@
                 var b = list[i];
                 if (b.entityType !== 'ai-msg' || b.msgUuid || b.schema === 2 || !b.pendingHash) continue;
                 if (typeof b.pendingRow !== 'number' || b.pendingRow < 0) continue;
+                // A row number is the full history's (v12.23): not proven while a paged page holds part back.
+                if (ciHistoryPartial()) continue;
                 var p = map.pathOf[b.pendingRow];
                 if (p === null || p === undefined) continue;
                 var row = null;
@@ -13606,7 +13656,10 @@
                 // index is the only route an assistant provisional has.
                 pendingSender:  (!isUuid && ciIsClaudeChat()) ? entityType : null,
                 pendingOrdinal: (!isUuid && ciIsClaudeChat()) ? _bmSenderOrdinalOf(entityEl, entityType) : -1,
-                pendingRow:     (!isUuid && ciIsClaudeChat()) ? _bmRowIndexOf(entityEl) : -1
+                // Not while Claude's paged page holds history back (v12.23): its rows are renumbered
+                // as pages arrive, so a row taken now could name another answer later (a twin's hash
+                // would then prove it). The record stays unbound ("A#?"), as one with no row.
+                pendingRow:     (!isUuid && ciIsClaudeChat() && !ciHistoryPartial()) ? _bmRowIndexOf(entityEl) : -1
             };
             // Refused when the stored bookmarks cannot be read: acnRefuseWrite has said so, and
             // the flag must not claim a bookmark that was not saved.

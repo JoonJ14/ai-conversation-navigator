@@ -31,7 +31,8 @@
 // window (live: the cluster 165-167 where the first aim for Q70 landed), the October answer markup with its
 // activity line (answers never match their payload text, as live), and the December keys: a question's
 // data-turn-key is its uuid, an answer's is its question's uuid + '-hub-reply' (live). No data-perf-row
-// (gone live). The viewport is sized so the scroller is about the live 673 px.
+// (gone live). The live header over the scroller's top (45 px, scroll-padding-top 45px). The viewport is
+// sized so the scroller is about the live 673 px. "In view" is below that header.
 //
 // Preconditions (INVALID, not FAIL; they describe the fixture and the harness only):
 //   P1  the index is ready and the page is visible
@@ -61,6 +62,17 @@
 //               it started (within 50 px), instead of calling the oldest
 //               LOADED row Q1 (v12.22 called row 0 Q1 with no toast; v12.23 pages for 4 s, then the loop
 //               must not resolve the head by construction on a partial history)
+//   PJ11 [new]  the whole history loaded (one run as loaded, one with every row measured as after the user
+//               scrolled through it): Navigate from the bottom to Q10, Q29, Q50, Q100 and Q120 lands each
+//               (v12.22's bisect kept the pinned tail in its window: with the live 4-row tail its lower bracket
+//               was never recorded; Codex Tier 3 round 1 simulated Q29 ending nudge-cap)
+//   PJ12 [new]  the A70 answer bookmark's landing (PJ6's run): a target taller than the view lands with its top
+//               just below the live 45 px header (the scroller's scroll-padding-top), 43 to 69 px from the
+//               scroller's top; v12.22 put it at 0, its first lines under the header
+//   PJ13 [new]  two pages loaded by hand (92 of 280 rows): a flag on A125's answer (row 61 in that numbering,
+//               past the load-time count of 32) binds at once, its card "Answer to Q#125" and its host's uuid;
+//               after the rest is loaded the card still names A125 (v12.22: "A#?", a row number from the partial
+//               numbering that a twin could later prove; Codex Tier 3 round 1's CRITICAL)
 //   PJ10 [new]  the same paging with no marker in the feed (markup drift): Navigate to Q1 from the bottom
 //               lands Q1, or fails visibly with a toast and nothing resolved; never row 0 of the loaded part
 //               called Q1 (with no marker the count cannot see the paging: only the row's own key can)
@@ -172,15 +184,16 @@ const MEASURE = `(function (a) {
             : (keyed[0].closest('[data-index]') || keyed[0]).querySelector('[data-testid="assistant-message"]');
     }
     var mv = window.__mockVirtualization;
+    var hdr = mv.stickyHeader || 0;   // the visible area starts below the header
     var out = { scrollTop: Math.round(sc.scrollTop), max: sc.scrollHeight - sc.clientHeight, clientHeight: sc.clientHeight, keyed: keyed.length, mounted: !!node,
                 inView: false, offTop: null, heldBack: mv.heldBack(), toasts: window.__acn.toasts.slice(),
                 visible: document.visibilityState };
     if (node) {
         var s = node.getBoundingClientRect();
         out.offTop = Math.round(s.top - r.top);
-        out.inView = s.height > sc.clientHeight * 0.8
-            ? (s.top >= r.top - 1 && s.top <= r.bottom - 20)
-            : (s.top >= r.top - 1 && s.bottom <= r.bottom + 1);
+        out.inView = s.height > (sc.clientHeight - hdr) * 0.8
+            ? (s.top >= r.top + hdr - 1 && s.top <= r.bottom - 20)
+            : (s.top >= r.top + hdr - 1 && s.bottom <= r.bottom + 1);
     }
     return out;
 })`;
@@ -191,10 +204,13 @@ const RUNS = [
     { id: 'NAV140T', checks: ['PJ3'], via: 'nav', turn: 140, start: 'top', loadAll: true },
     { id: 'NAV70L', checks: ['PJ4'], via: 'nav', turn: 70, start: 'bottom', loadAll: true, measureAll: true },
     { id: 'BMQ1', checks: ['PJ5'], via: 'bookmark', turn: 1, start: 'bottom', held: true },
-    { id: 'BMA70', checks: ['PJ6'], via: 'bookmark', turn: 70, answer: true, start: 'bottom', held: true },
+    { id: 'BMA70', checks: ['PJ6', 'PJ12'], via: 'bookmark', turn: 70, answer: true, start: 'bottom', held: true },
     { id: 'FLAG70', checks: ['PJ7'], via: 'flag', turn: 70, answer: true, start: 'none', loadAll: true },
     { id: 'STALL1', checks: ['PJ9'], via: 'nav', turn: 1, start: 'bottom', held: true, stall: true },
     { id: 'NOMARK1', checks: ['PJ10'], via: 'nav', turn: 1, start: 'bottom', held: true, noMarker: true },
+    { id: 'FLAG125P', checks: ['PJ13'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2 },
+    { id: 'SWEEP', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true },
+    { id: 'SWEEPM', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true, measureAll: true },
 ];
 
 async function runEngine(engine, opts) {
@@ -209,7 +225,8 @@ async function runEngine(engine, opts) {
     for (let i = 0; i < ROWS; i++) turnKeys.push(keyOf(i));
     const mockConfig = { totalMessages: ROWS, tailRows: 4, tailAtEnd: true, answerTestid: true, answerHeaders: true,
                          turnKeys, windowSize: 3, pagedHistory: { first: 32, page: 30, ms: 190 },
-                         rowHeights: LIVE.heights, estimatedHeight: Math.round(LIVE.scrollHeightAllLoadedBeforeSweep / ROWS) };
+                         rowHeights: LIVE.heights, estimatedHeight: Math.round(LIVE.scrollHeightAllLoadedBeforeSweep / ROWS),
+                         stickyHeader: true };
     let failures = 0, invalid = 0;
     const lines = [], pageErrors = [];
     const t00 = Date.now();
@@ -332,6 +349,91 @@ async function runEngine(engine, opts) {
                     await o.page.waitForTimeout(1500);
                 }
             }
+            if (R.via === 'flagPartial') {
+                // Page in R.pages pages by hand.
+                for (let k = 0; k < 60; k++) {
+                    const st = await o.page.evaluate(() => {
+                        const sc = document.getElementById('mock-scroll-container');
+                        if (sc.scrollTop > 0) sc.scrollTop = 0;
+                        return window.__mockVirtualization.pagesLoaded();
+                    });
+                    if (st >= R.pages) break;
+                    await o.page.waitForTimeout(120);
+                }
+                await o.page.waitForTimeout(800);
+                const held = await o.page.evaluate('window.__mockVirtualization.heldBack()');
+                if (!precondition('P3:' + R.id, held > 0 && held <= row - 32, 'heldBack=' + held + ' (want a partial page with A' + R.turn +
+                    '\'s row past 32 in its numbering)')) return res;
+                // Bring A125 into view (rows are numbered within what is loaded: its row is row - held).
+                for (let k = 0; k < 40; k++) {
+                    const st = await o.page.evaluate((a) => {
+                        const sc = document.getElementById('mock-scroll-container');
+                        const keyed = document.querySelectorAll('#mock-feed [data-turn-key="' + a.key + '"]');
+                        if (keyed.length === 1) {
+                            const n = keyed[0].closest('[data-index]');
+                            const off = n.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+                            if (off >= 60 && off <= 300) return 'ok:' + n.getAttribute('data-index');
+                            sc.scrollTop = sc.scrollTop + off - 150;
+                            return 'moved';
+                        }
+                        sc.scrollTop = sc.scrollHeight - sc.clientHeight - (a.fromEnd * 900);
+                        return 'stepped';
+                    }, { key, fromEnd: (ROWS - row) });
+                    if (/^ok/.test(st)) { res.flagRow = st.slice(3); break; }
+                    await o.page.waitForTimeout(250);
+                }
+                await o.page.waitForTimeout(1500);   // a scan places the mounted answer
+                const readId = () => o.page.evaluate((k) => {
+                    const keyed = document.querySelectorAll('#mock-feed [data-turn-key="' + k + '"]');
+                    const rowEl = keyed.length === 1 ? keyed[0].closest('[data-index]') : null;
+                    const hosts = rowEl ? rowEl.querySelectorAll('[data-acn-bookmarked]') : [];
+                    return hosts.length === 1 ? hosts[0].getAttribute('data-acn-bookmarked') : 'hosts=' + hosts.length;
+                }, key);
+                res.identity = await readId();
+                res.flagged = await o.page.evaluate((k) => {
+                    const keyed = document.querySelectorAll('#mock-feed [data-turn-key="' + k + '"]');
+                    const rowEl = keyed.length === 1 ? keyed[0].closest('[data-index]') : null;
+                    const icons = rowEl ? rowEl.querySelectorAll('.acn-bm-icon') : [];
+                    if (icons.length !== 1) return 'icons=' + icons.length;
+                    icons[0].click();
+                    return 'clicked';
+                }, key);
+                await o.page.waitForTimeout(1000);
+                const cards = async () => {
+                    await o.page.evaluate("document.getElementById('acn-dot-bookmarks').click()");
+                    await o.page.waitForTimeout(900);
+                    const c = await o.page.evaluate(() => [].map.call(document.querySelectorAll('#acn-panel-bookmarks .acn-bk'),
+                        (x) => (x.querySelector('.acn-bk-type') || {}).textContent || null));
+                    await o.page.evaluate("document.getElementById('acn-dot-bookmarks').click()");
+                    return c;
+                };
+                res.cardsPartial = await cards();
+                await loadAllByHand(o.page);
+                res.cardsAll = await cards();
+                return res;
+            }
+            if (R.via === 'sweep') {
+                await o.page.evaluate("document.getElementById('acn-dot-nav').click()");
+                await o.page.waitForTimeout(1000);
+                res.sweep = [];
+                for (const turn of R.turns) {
+                    const prow = rowOfQ(turn), pkey = keyOf(prow);
+                    await toBottom(o.page);
+                    await o.page.evaluate(() => { window.__acn.toasts = []; });
+                    await o.page.evaluate((t) => document.querySelectorAll('[data-acn-role="nav-item"]')[t - 1].click(), turn);
+                    await o.page.waitForTimeout(400);
+                    let last = null, still = 0, k = 0;
+                    for (; k < 600 && still < 16; k++) {
+                        const st = await o.page.evaluate(() => [document.getElementById('mock-scroll-container').scrollTop,
+                            !!document.querySelector('[data-acn-jumping="true"]')]);
+                        if (st[0] === last && !st[1]) still++; else { still = 0; last = st[0]; }
+                        await o.page.waitForTimeout(50);
+                    }
+                    const m = await o.page.evaluate(MEASURE + '(' + JSON.stringify({ key: pkey, kind: 'question' }) + ')');
+                    res.sweep.push({ turn, settled: still >= 16, inView: m.inView, offTop: m.offTop, toasts: m.toasts.length });
+                }
+                return res;
+            }
             if (R.via === 'flag') {
                 const inV = await bringIntoView(o.page, key, kind);
                 if (!precondition('P3:' + R.id, inV, 'A' + R.turn + '\'s answer could not be brought into view')) return res;
@@ -377,7 +479,7 @@ async function runEngine(engine, opts) {
             }
             if (R.start === 'top') await toTop(o.page); else await toBottom(o.page);
             const pre = await o.page.evaluate(MEASURE + '(' + JSON.stringify({ key, kind }) + ')');
-            const startOk = R.start === 'top' ? pre.scrollTop === 0 : pre.scrollTop > 0;
+            const startOk = R.start === 'top' ? pre.scrollTop === 0 : pre.max - pre.scrollTop <= 50;
             const heldOk = R.held ? pre.heldBack > row : pre.heldBack === 0;
             if (!precondition('P3:' + R.id, startOk && heldOk, 'start=' + R.start + ' scrollTop=' + pre.scrollTop +
                 ' heldBack=' + pre.heldBack + ' (want ' + (R.held ? '> ' + row : '0') + ')')) return res;
@@ -399,6 +501,8 @@ async function runEngine(engine, opts) {
                 if (st[0] === last && !st[1]) still++; else { still = 0; last = st[0]; }
                 await o.page.waitForTimeout(50);
             }
+            res.settled = still >= 16;   // the view still for 800 ms with no jump busy, within the 30 s cap
+            res.row = row;
             res.m = await o.page.evaluate(MEASURE + '(' + JSON.stringify({ key, kind }) + ')');
             res.m.ms = Date.now() - t0;
             await o.page.waitForTimeout(1500);
@@ -415,10 +519,32 @@ async function runEngine(engine, opts) {
         'px keyed=' + r.m.keyed + ' heldBack=' + r.m.heldBack + ' scrollTop=' + r.m.scrollTop + ' toasts=' +
         JSON.stringify(r.m2.toasts.map((t) => t.text.slice(0, 40))) + ' ' + r.m.ms + 'ms' +
         ((r.newLogs || []).filter((l) => /^\[ACN\] history: paged/.test(l)).map((l) => ' | ' + l).join(''))) : 'no measurement';
-    const landed = (r) => !!r.m && r.clicked && r.m.mounted && r.m.inView && r.m2.mounted && r.m2.inView && r.m2.toasts.length === 0;
+    // Landed: settled, in view (below the header) and staying, no toast, and on a fully loaded page the jump
+    // resolved the target's own row (on a partial page a row number is not the message's: not compared).
+    const landed = (r) => !!r.m && r.clicked && r.settled && r.m.mounted && r.m.inView && r.m2.mounted && r.m2.inView &&
+        r.m2.toasts.length === 0 && (r.m2.heldBack !== 0 || r.resolved === String(r.row));
 
     function judge(r) {
         const id = r.R.id;
+        if (id === 'FLAG125P') {
+            if (!r.cardsAll) return;
+            const want = uuidFor(rowOfQ(125) + 1);
+            check('PJ13', '[new] two pages loaded by hand: a flag on A125 (row ' + r.flagRow + ' of the partial numbering) binds at once to A125, and still names it once all is loaded',
+                r.identity === want && r.flagged === 'clicked' && r.cardsPartial.length === 1 && r.cardsPartial[0] === 'Answer to Q#125' &&
+                r.cardsAll.length === 1 && r.cardsAll[0] === 'Answer to Q#125',
+                'identity=' + (r.identity === want ? 'its uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged +
+                ' cards partial=' + JSON.stringify(r.cardsPartial) + ' all=' + JSON.stringify(r.cardsAll));
+            return;
+        }
+        if (id === 'SWEEP' || id === 'SWEEPM') {
+            if (!r.sweep) return;
+            const bad = r.sweep.filter((x) => !(x.settled && x.inView && x.toasts === 0));
+            check('PJ11', '[new] the whole history loaded' + (id === 'SWEEPM' ? ' and every row measured' : '') +
+                ': Navigate from the bottom to Q10, Q29, Q50, Q100, Q120 lands each, no toast',
+                bad.length === 0, r.sweep.map((x) => 'Q' + x.turn + (x.settled && x.inView && x.toasts === 0 ? ' ok' : ' FAIL') +
+                    ' (inView=' + x.inView + ' offTop=' + x.offTop + ' toasts=' + x.toasts + (x.settled ? '' : ' never settled') + ')').join(', '));
+            return;
+        }
         if (id === 'FLAG70') {
             if (!r.cards) return;
             const want = uuidFor(rowOfQ(70) + 1);
@@ -456,6 +582,8 @@ async function runEngine(engine, opts) {
                 r.clicked && (landed(r) || (toasted && r.resolved === null)), 'resolved=' + JSON.stringify(r.resolved) + ' ' + det);
         } else if (id === 'BMA70') {
             check('PJ6', '[new] the A70 answer bookmark from the bottom of a fresh load lands its answer, no toast', landed(r), det);
+            check('PJ12', '[new] the same landing: the tall answer\'s top lands just below the 45 px header (43 to 69 px), not under it',
+                !!r.m2 && r.m2.mounted && r.m2.offTop !== null && r.m2.offTop >= 43 && r.m2.offTop <= 69, 'offTop=' + (r.m2 ? r.m2.offTop : null) + 'px');
         }
     }
 
@@ -496,7 +624,7 @@ if (require.main === module) (async () => {
     const arg = (n) => (argv.indexOf(n) !== -1 ? argv[argv.indexOf(n) + 1] : null);
     const b = arg('--browser') || 'chromium';
     const engines = b === 'all' ? ['chromium', 'firefox', 'webkit'] : b.split(',');
-    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10'];
+    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13'];
     const only = arg('--only') ? arg('--only').split(',') : null;
     if (engines.some((e) => ['chromium', 'firefox', 'webkit'].indexOf(e) === -1)) {
         console.log('INVALID: --browser takes chromium, firefox, webkit or all; got ' + b);

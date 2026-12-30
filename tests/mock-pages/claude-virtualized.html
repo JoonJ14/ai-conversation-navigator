@@ -116,6 +116,9 @@
     // view kept on the same content (live: scrollTop 0 -> 28,842 after the first page). The marker
     // reads "held" again while older history remains, and "" with an empty status once it is all in.
     var PAGED          = CFG.pagedHistory || null;
+    // stickyHeader (v12.23, off by default): the live page's header over the scroller's top (0-45 px, a
+    // scroll-padding-top of 45px on the scroller, measured 2026-12-29).
+    var STICKY_H       = CFG.stickyHeader ? 45 : 0;
     var HB             = PAGED ? Math.max(0, TOTAL_MESSAGES - (PAGED.first || 32)) : 0;   // held back
 
     // ANSWER MARKUP (October 2026, all off by default so every suite entry renders as before).
@@ -655,14 +658,34 @@
         }
         setTimeout(function () {
             var add = Math.min(PAGED.page || 30, HB);
-            var addedH = heightBetween(HB - add, HB);
+            // The view stays on the same content: the first row in view keeps its offset. Taken from the
+            // rendered rows, not from the estimated heights (the prepended rows are measured as they mount).
+            var S = container.getBoundingClientRect(), anchorIdx = null, anchorOff = 0;
+            var vis = document.querySelectorAll('#mock-feed [data-index]');
+            for (var vi = 0; vi < vis.length; vi++) {
+                var VR = vis[vi].getBoundingClientRect();
+                if (VR.bottom > S.top && VR.top < S.bottom) {
+                    anchorIdx = +vis[vi].getAttribute('data-index') + HB;   // its message index
+                    anchorOff = VR.top - S.top;
+                    break;
+                }
+            }
             var top = container.scrollTop;
+            var addedH = heightBetween(HB - add, HB);
             HB -= add;
             pagesLoaded++;
             currentStart = -1;
             render(true);
-            container.scrollTop = top + addedH;   // the view stays on the same content
+            container.scrollTop = top + addedH;
             render();
+            for (var pass = 0; pass < 3 && anchorIdx !== null; pass++) {
+                var ar = document.querySelector('#mock-feed [data-index="' + (anchorIdx - HB) + '"]');
+                if (!ar) break;
+                var d = (ar.getBoundingClientRect().top - container.getBoundingClientRect().top) - anchorOff;
+                if (Math.abs(d) < 1) break;
+                container.scrollTop = container.scrollTop + d;
+                render();
+            }
             if (older) {
                 while (olderStatus.firstChild) olderStatus.removeChild(olderStatus.firstChild);
                 older.setAttribute('data-older', HB > 0 ? 'held' : '');
@@ -672,6 +695,12 @@
     }
 
     // render(e): the event is truthy, so every scroll re-renders, as the listener did before v12.23.
+    if (STICKY_H) {
+        var sticky = el('div', 'mock-sticky-header', 'position:sticky;top:0;height:' + STICKY_H + 'px;z-index:5;background:#2b2a27;');
+        sticky.setAttribute('data-mock-sticky-header', 'true');
+        container.insertBefore(sticky, container.firstChild);
+        container.style.scrollPaddingTop = STICKY_H + 'px';
+    }
     container.addEventListener('scroll', function (e) { render(e); maybePage(); }, { passive: true });
     render(true);
     // A paged chat opens at its newest message, as live.
@@ -744,6 +773,7 @@
         },
         // pagedHistory: messages not loaded yet (a row's data-index + heldBack() is its message index)
         paged: !!PAGED,
+        stickyHeader: STICKY_H,
         heldBack: function () { return HB; },
         pagesLoaded: function () { return pagesLoaded; },
         scrollToFraction: function (f) {
