@@ -39,13 +39,14 @@ Decision: DEC-076. Problem and debugging: TROUBLESHOOTING, "answer bookmarks far
 - **Attachment-only questions by their key** (`_ciRowIsBare`), when the key names a question without text; they are
   pairs, anchors and neighbours for the placement and the shift.
 - **Search** (GitHub Codex on PR #120): its rows past the snapshot are counted from `_ciSnapshotRows` plus an answer
-  still being written, so that answer is listed once, and an attachment-only question is never gathered as an answer.
+  still being written, so that answer is listed once, with its fresh text read from its own row; an attachment-only
+  question is never gathered as an answer.
 - **Stamps:** `pendingShiftRows` on new records; the read rules above. A record from before v12.23 left unplaced on the
   paged page now keeps "A#?" until the answer is flagged again (every rule that read its row there had a hole).
 - **Not kept:** trusting an answer row's own key (its question's uuid plus `-hub-reply`). Built first; three review
   rounds found 8 CRITICALs in ways around its guards, and the live A100 failure showed the row count was still wrong.
 - **Gates:** `check-claude-paged-jump` PJ16, PJ17, PJ21, PJ24, PJ25 (v12.23 fails all five), PJ27-PJ29 (the round-3
-  build fails all three), PJ30 (the round-4 build fails it), PJ31 (`c66dc3e` fails it) and the guards PJ18-PJ20, PJ22, PJ23, PJ26; `run-answer-mutants` M12's pattern follows v12.24,
+  build fails all three), PJ30 (the round-4 build fails it), PJ31 and PJ32 (`c66dc3e` fails both) and the guards PJ18-PJ20, PJ22, PJ23, PJ26; `run-answer-mutants` M12's pattern follows v12.24,
   and M14 and M16, which had not matched since v12.15, are repointed (all 18 caught).
 
 ### Verification
@@ -68,8 +69,8 @@ Decision: DEC-076. Problem and debugging: TROUBLESHOOTING, "answer bookmarks far
   runs exit 0. The two others: `check-gm-storage` G6 on Chromium and Firefox (two writes of one key landing out of order,
   a timing check), which then passed alone 2 of 2 on each engine, and on v12.23; v12.24 changes no storage code
   (ROADMAP 46). `check-claude-far-jump` 40 PASS lines per engine (its own 8 and the paged probe's 32). The Search fix
-  after it (GitHub Codex, `check-claude-paged-jump` 33 of 33, PJ31 added): `npm test` and the Claude probes on
-  Chromium locally; all three engines in CI.
+  after it (GitHub Codex, `check-claude-paged-jump` 34 of 34, PJ31 and PJ32 added): `npm test` and the Claude probes
+  on Chromium locally; all three engines in CI.
 - [review] Tier 1 Fable and Tier 2 Opus on the first design (1 CRITICAL each, the same); Tier 3 the Codex CLI on
   `gpt-6.3-astra` at xhigh, five rounds, the cap: 1 CRITICAL / 3 WARN, 2 / 1, 5 / 0 (then the redesign), 2 / 5, 6 / 3;
   round 5's fixes were reviewed by no local round (GitHub's Codex next) (`reviews/review-2026-12-30-c66dc3e.md`).

@@ -12096,8 +12096,8 @@
             // it is an answer still being written, which the page draws though no stop_reason says so. Counted by
             // _ciRenderable.length alone, that answer's row read as one past the snapshot and was listed twice.
             var snapRows = _ciSnapshotRows();
-            var snapTail = _ciFullPath[_ciFullPath.length - 1];
-            if (snapTail && snapTail.sender === 'assistant' && !snapTail.stopReason) snapRows++;
+            var snapTail = _ciFullPath[_ciFullPath.length - 1], tailRow = -1;
+            if (snapTail && snapTail.sender === 'assistant' && !snapTail.stopReason) tailRow = snapRows++;
             for (var lr = 0; lr < liveRows.length; lr++) {
                 // An attachment-only question's row is no answer (v12.24, Tier 3 round 4).
                 if (liveRows[lr].isUser || _ciRowIsBare(liveRows[lr].el)) continue;
@@ -12110,6 +12110,9 @@
                 // as extra listed them twice, misnumbered, with the duplicate carrying no
                 // uuid (Codex). Only rows PROVEN beyond the snapshot qualify.
                 if (lPath !== null) liveByPath[lPath] = lNode;
+                // That answer's own row, unmeasured (a short one cannot anchor): its fresh text is the tail entry's
+                // (GitHub Codex on PR #120, its second finding).
+                else if (liveRows[lr].dataIndex === tailRow) liveByPath[_ciFullPath.length - 1] = lNode;
                 else if (_ciRenderable && liveRows[lr].dataIndex >= snapRows) {
                     liveExtra.push(lNode);
                 }

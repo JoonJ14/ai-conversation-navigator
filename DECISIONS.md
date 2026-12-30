@@ -12566,8 +12566,9 @@ the round-3 build fails all three. Mutants: without `inPrevRow` PJ16, PJ17, PJ24
 PJ17; without the exactness change PJ16; without the attachment-only identity PJ16; without the load-numbering rule PJ25;
 without `pendingShiftRows` PJ21; without the marker rule PJ27; without attachment-only neighbours PJ28 and PJ29;
 without the v12.23-stamp rule PJ26; without the attachment-only text rule PJ30; without the no-stamp rule PJ15 and PJ25.
-PJ31 (GitHub Codex on PR #120): Search lists an answer still being written once, not twice (`c66dc3e` listed it twice:
-Search's own boundary was `_ciRenderable.length`; it now uses `_ciSnapshotRows` plus that answer). Guards: PJ18-PJ20 and
+PJ31 and PJ32 (GitHub Codex on PR #120): Search lists an answer still being written once, not twice (`c66dc3e` listed it
+twice: Search's own boundary was `_ciRenderable.length`; it now uses `_ciSnapshotRows` plus that answer), and reads that
+answer's fresh text from its row (`6991d2b` found nothing for a row too short to anchor). Guards: PJ18-PJ20 and
 PJ22 (an answer row showing another answer's key is never placed or landed as that answer), PJ23 (merged rows as dense
 as live), PJ26. Not gated (reasoned from the code): the `data-perf-row` refusal,
 `ciRowsMatchSnapshot`'s attachment-only questions, the legacy ordinal change, the proof caches' keys and the refetch
