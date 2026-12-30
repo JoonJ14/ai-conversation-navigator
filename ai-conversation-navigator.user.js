@@ -5602,11 +5602,7 @@
         var total = ciTotalRows();
         if (!total) return;
         if (_ciRowsAtBuild === null) _ciRowsAtBuild = total;
-        if (_ciLoadRows === null) _ciLoadRows = total;
-        if (_ciLoadShift === null && total === _ciLoadRows && ciHistoryMarker()) {
-            var s0 = ciRowShift();
-            if (s0 !== null) _ciLoadShift = s0;
-        }
+        if (ciHistoryMarker()) _ciSawMarker = true;
         if (_ciPredicateWarned) {
             // Claude's paged history (v12.23, DEC-075): the count taken at load was the first
             // page's, not a predicate failure. Once every row is in and the newest keyed question
@@ -5652,9 +5648,9 @@
     // v12.22 called Q1 found at row 0 (path 248) and refused a middle target it could not reach.
     // A jump therefore pages the history in first (ciJumpToFullPathIndex).
     var _ciHistoryStartRows = null;   // the row count at which the pager saw the chat's start
-    // The page session's first row count in this conversation and the rows held back then (v12.24, replacing
-    // v12.23's _ciRowsAtLoad, which an index rebuild reset): only a conversation switch resets these.
-    var _ciLoadRows = null, _ciLoadShift = null;
+    // Claude's paged page was seen in this conversation (v12.24): from then on a stored row without a stamp is
+    // never read, the marker gone or not. Only a conversation switch resets it.
+    var _ciSawMarker = false;
     var CI_PAGE_IN_POLL_MS   = 50;
     var CI_PAGE_IN_IDLE_MS   = 300;   // the marker says "nothing left" this long: the start is in
     var CI_PAGE_IN_STALL_MS  = 4000;  // no page arrives this long (measured: 0.2-0.9 s each): stop
@@ -5697,9 +5693,10 @@
         if (!_ciRenderable || total !== _ciRenderable.length) return false;
         var rows = ciMountedRows();
         for (var i = rows.length - 1; i >= 0; i--) {
-            if (!rows[i].isUser) continue;
+            // An attachment-only question too (v12.24): the mounted questions can all be those.
+            if (!rows[i].isUser && !_ciRowIsBare(rows[i].el)) continue;
             var p = ciRowIdPath(rows[i].el);
-            if (p === null || p < 0) continue;
+            if (p === null || p < 0 || _ciFullPath[p].sender !== 'human') continue;
             return _ciRenderable[rows[i].dataIndex] === p;
         }
         return false;
@@ -5924,8 +5921,10 @@
 
     // A row with neither a user-message node nor an answer node: Claude's attachment-only question (v12.24,
     // DEC-076). Its one data-turn-key is its own uuid, as any question row's (measured live, Chrome +
-    // Tampermonkey, chat 146d65d2, 2026-12-30: 23 of 23 such rows), so it has the question's identity, and
-    // is a pair for the settle loop. ciRowSender reads it as an answer (no user-message node).
+    // Tampermonkey, chat 146d65d2, 2026-12-30: 23 of 23 such rows, none with text), so it has the question's
+    // identity, and is a pair for the settle loop; ciRowIdPath accepts its key only for a question without
+    // text (a key naming one with text is a stale or foreign key, Codex Tier 3 round 5). ciRowSender reads it
+    // as an answer (no user-message node).
     function _ciRowIsBare(rowEl) {
         return !!rowEl && rowEl.getAttribute('data-perf-row') !== 'assistant' &&
                !rowEl.querySelector('[data-testid="user-message"]') && !ciAnswerNodeInRow(rowEl);
@@ -5945,7 +5944,8 @@
         }
         if (!Object.prototype.hasOwnProperty.call(_ciUuidPathMemo.map, k)) return -1;
         var p = _ciUuidPathMemo.map[k];
-        if (_ciFullPath[p].sender !== ciRowSender(rowEl) && !(_ciFullPath[p].sender === 'human' && _ciRowIsBare(rowEl))) {
+        if (_ciFullPath[p].sender !== ciRowSender(rowEl) && !(_ciFullPath[p].sender === 'human' && _ciRowIsBare(rowEl) &&
+                                                          _ciFullPath[p].textSource !== 'content')) {
             _ciNoteKeyFallback(rowEl, 'it names a message of the other sender');
             return null;
         }
@@ -7590,8 +7590,7 @@
         // into the wrong conversation.
         _ciRenderable     = null;
         _ciHistoryStartRows = null;
-        _ciLoadRows       = null;   // v12.24: the load's numbering belongs to the conversation left behind
-        _ciLoadShift      = null;
+        _ciSawMarker      = false;  // v12.24: the paged page belongs to the conversation left behind
         _ciAnchorTotal    = null;
         ciResetAnchors();
         // Conversation-scoped runtime state must not leak across a switch
@@ -13136,6 +13135,9 @@
                 for (j = 0; j < _ciFullPath.length; j++) {
                     if (_ciFullPath[j].sender !== sender) continue;
                     if (_ciFullPath[j].uuid === uuid) { p = j; break; }
+                    // An entry drawn in the previous answer's row (v12.24) is counted in neither form: counted in
+                    // one, the two forms widen and an answer can take another's ordinal (Codex Tier 3 round 5).
+                    if (_ciFullPath[j].inPrevRow) continue;
                     ordAll++;
                     if (ciEntryRenders(_ciFullPath[j])) ordRen++;
                 }
@@ -13465,7 +13467,8 @@
             map = map || ciAnswerMap();
             // What a proof reads: the rows, their places, their texts (one still being written may
             // reach its stored hash later), and the stored records.
-            var key = _ciIndexGen + ':', r, k;
+            // The marker and the shift decide which stored rows are read (_bmRowValid, v12.24): part of the key.
+            var key = _ciIndexGen + ':' + (ciHistoryMarker() ? 1 : 0) + ':' + ciRowShift() + ':', r, k;
             for (r = 0; r < map.rows.length; r++) {
                 key += map.rows[r].dataIndex + '=' + map.pathOf[map.rows[r].dataIndex] + '#' +
                        contentHash(_readAIText(map.rows[r].node), -1) + ',';
@@ -13578,7 +13581,9 @@
         }
     }
     function _bmProveQuestionsNow() {
-        var rows = ciMountedRows(), cand = {}, key = _ciIndexGen + ':', changed = false, r;
+        // The marker and the shift decide which stored rows are read (_bmRowValid, v12.24): part of the key.
+        var rows = ciMountedRows(), cand = {}, changed = false, r;
+        var key = _ciIndexGen + ':' + (ciHistoryMarker() ? 1 : 0) + ':' + ciRowShift() + ':';
         for (r = 0; r < rows.length; r++) {
             var node = rows[r].el.querySelector('[data-testid="user-message"]');
             var p = node ? ciRowIdPathChecked(rows[r].el, rows[r].dataIndex) : null;
@@ -13651,6 +13656,8 @@
             if (b.entityType !== 'ai-msg' || b.msgUuid || typeof b.pendingRow !== 'number' || b.pendingRow < 0) return false;
             // Claude's paged page (v12.23): the stored row plus the messages before row 0 then is its
             // place in the whole history; past the snapshot's last row, the index does not hold it yet.
+            // Without the marker its stamp cannot be read, so it asks for nothing (v12.24, Tier 3 round 5).
+            if (typeof b.pendingShift === 'number' && !ciHistoryMarker()) return false;
             if (typeof b.pendingShift === 'number' && ciHistoryMarker()) {
                 // A v12.23 stamp counted the entries drawn in the previous answer's row too (v12.24).
                 return b.pendingShift >= 0 &&
@@ -13702,20 +13709,17 @@
     // it (made before v12.23, or off the paged page) is read as before.
     function _bmRowValid(b) {
         if (!b) return true;
+        var paged = !!ciHistoryMarker();
+        if (paged) _ciSawMarker = true;
         // A record stamped on the paged page is read only there: without the marker its stamp cannot be checked
-        // (v12.24, Codex Tier 3 round 4). Off the paged page a record is read as before.
-        if (!ciHistoryMarker()) return typeof b.pendingShift !== 'number';
-        if (typeof b.pendingShift !== 'number') {
-            // Made before v12.23 (no stamp): read only where v12.22 itself placed a row, below the first
-            // row count of the load. Its wider boundary on the paged page would otherwise reach rows v12.22
-            // never read a stored row at, where a twin answer can now sit (Codex Tier 3 round 5).
-            // And only while the rows are still numbered as at load (v12.24, Codex Tier 3 rounds 3 and 4): once an
-            // older page arrives, row N shows another message, which an answer placed there could otherwise prove.
-            // As many rows held back as when the page session's first count was taken: an appended turn or an
-            // index rebuild does not change that, a page of older history does.
-            return typeof b.pendingRow === 'number' && _ciLoadRows !== null && b.pendingRow < _ciLoadRows &&
-                   _ciLoadShift !== null && ciRowShift() === _ciLoadShift;
-        }
+        // (v12.24, Codex Tier 3 round 4).
+        if (!paged && typeof b.pendingShift === 'number') return false;
+        // Made before v12.23 or off the paged page (no stamp): its row is in a numbering nothing records. Read as
+        // before only where Claude never paged in this conversation; on the paged page, never (v12.24, Codex Tier 3
+        // rounds 3-5: every rule that read it there, the load's first count, its shift, let a page of older
+        // history, a reload or an index rebuild put another message at its row). Its card stays "A#?"; a new
+        // flag on the answer makes a stamped record.
+        if (typeof b.pendingShift !== 'number') return !_ciSawMarker;
         if (b.pendingShift < 0) return false;
         // A v12.23 stamp counted the entries drawn in the previous answer's row too (v12.24, DEC-076), and the
         // count grew as such entries appeared above the newest question, so it could match again at another

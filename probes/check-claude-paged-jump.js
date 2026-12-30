@@ -145,12 +145,15 @@ const LIVE = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'claude
 // keep their uuids (uuidFor(row)); the extra entries get their own.
 function buildPayload(opts) {
     const blind = (opts && opts.blindAfter) || [];
+    // Attachment-only questions: files and no text, as live (146d65d2: 23 of 23 such questions, Tier 3 round 5).
+    const chips = (opts && opts.chipTurns) || [];
     const msgs = [];
     let prev = '00000000-0000-4000-8000-000000000000';
     for (let t = 1; t <= TURNS; t++) {
         const q = { uuid: uuidFor((t - 1) * 2), parent_message_uuid: prev, sender: 'human',   // its DOM row's uuid
                     content: [{ type: 'text', text: 'Question number ' + t + ': how do I handle case ' + t + ' when the input is unusual?' + SUFFIX }],
                     attachments: [], files: [] };
+        if (chips.indexOf(t) !== -1) { q.content = []; q.files = [{ file_name: 'attachment-' + t + '.png', file_kind: 'image' }]; }
         msgs.push(q); prev = q.uuid;
         const a = { uuid: uuidFor((t - 1) * 2 + 1), parent_message_uuid: prev, sender: 'assistant', stop_reason: 'end_turn',
                     content: [{ type: 'text', text: 'Answer number ' + t + ': validate the input first, then branch on the result.' }],
@@ -264,6 +267,7 @@ const RUNS = [
       seedStamp: { pendingShift: 188, pendingShiftRows: true } },
     { id: 'BARE31', checks: ['PJ28'], via: 'flag', turn: 31, answer: true, start: 'none', loadAll: true, blind: [31, 58], bareAround: [31, 32] },
     { id: 'BARETAIL', checks: ['PJ29'], via: 'flagPartial', turn: 139, answer: true, start: 'none', pages: 2, bareAround: [135, 136, 137, 138, 139, 140] },
+    { id: 'STALEBARE', checks: ['PJ30'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2, bareAround: [126], staleBare: true, atTop: true },
     { id: 'LEGACY125', checks: ['PJ15'], via: 'legacyTwin', turn: 125, answer: true, start: 'none', twin: true },
     { id: 'FLAG31B', checks: ['PJ17', 'PJ24'], via: 'flag', turn: 31, answer: true, start: 'none', loadAll: true, blind: [31, 58] },
     { id: 'WRONGKEY40', checks: ['PJ18'], via: 'flag', turn: 40, answer: true, start: 'none', loadAll: true, wrongKey: true },
@@ -403,7 +407,9 @@ async function runEngine(engine, opts) {
                   : (R.wrongKey && row === rowOfQ(40) + 1) ? keyOf(rowOfQ(100) + 1) : keyOf(row);
         const kind = R.answer ? 'answer' : 'question';
         let seed = null;
-        let payloadOverride = R.blind ? buildPayload({ blindAfter: R.blind }) : null;
+        // The questions the mock draws attachment-only (chipRows), files-only in the payload too.
+        const chipTurns = R.bareAround || (R.via === 'blindBookmarks' && !R.noChips ? R.turns.map((t2) => t2 + 1) : null);
+        let payloadOverride = (R.blind || chipTurns) ? buildPayload({ blindAfter: R.blind || [], chipTurns: chipTurns || [] }) : null;
         if (R.via === 'blindBookmarks') {
             seed = {};
             seed[CHAT_URL] = { bookmarks: R.turns.map((t, i) => ({ id: 'bm_blind' + t, schema: 2, entityType: 'ai-msg',
@@ -450,7 +456,11 @@ async function runEngine(engine, opts) {
         else if (R.unpaged) cfg = Object.assign({}, mockConfig, { pagedHistory: null, identicalAnswerRows: [rowOfQ(31) + 1, rowOfQ(125) + 1] });
         else if (R.twinIdent) cfg = Object.assign({}, mockConfig, { identicalAnswerRows: [rowOfQ(31) + 1, rowOfQ(125) + 1] });
         // Attachment-only questions (no user-message node; their own uuid as the key, as live).
-        else if (R.bareAround) cfg = Object.assign({}, mockConfig, { chipRows: R.bareAround.map((t2) => rowOfQ(t2)) });
+        else if (R.bareAround) {
+            cfg = Object.assign({}, mockConfig, { chipRows: R.bareAround.map((t2) => rowOfQ(t2)) });
+            // PJ30: the attachment-only Q126 shows Q100's key (Q100 has text): a stale or foreign key.
+            if (R.staleBare) { const tk = turnKeys.slice(); tk[rowOfQ(126)] = keyOf(rowOfQ(100)); cfg.turnKeys = tk; }
+        }
         else if (R.wrongKey) {
             // A40's answer row shows Q100's December key, the shape of turnkeys' G6 for an answer (Tier 2 of the
             // v12.24 review); A100's own row carries no question's key, so A40's row is the only one claiming A100.
@@ -578,6 +588,24 @@ async function runEngine(engine, opts) {
                     }, { key, fromEnd: (ROWS - row) });
                     if (/^ok/.test(st)) { res.flagRow = st.slice(3); break; }
                     await o.page.waitForTimeout(250);
+                }
+                if (R.atTop && res.flagRow !== undefined) {
+                    // The row at the scroller's top, so the mock mounts it and the rows below it, not the question above.
+                    for (let k = 0; k < 3; k++) {
+                        await o.page.evaluate((k2) => {
+                            const sc = document.getElementById('mock-scroll-container');
+                            const n = document.querySelector('#mock-feed [data-turn-key="' + k2 + '"]').closest('[data-index]');
+                            sc.scrollTop = sc.scrollTop + (n.getBoundingClientRect().top - sc.getBoundingClientRect().top) + 5;
+                        }, key);
+                        await o.page.waitForTimeout(400);
+                    }
+                    const d0 = +res.flagRow;
+                    const m = await o.page.evaluate((a) => {
+                        const has = (i) => !!document.querySelector('#mock-feed [data-index="' + i + '"]');
+                        return { q: has(a.q), a: has(a.a), next: has(a.next) };
+                    }, { q: d0 - 1, a: d0, next: d0 + 1 });
+                    if (!precondition('P5:' + R.id, !m.q && m.a && m.next, 'mounted: its question ' + m.q + ', the answer ' + m.a +
+                        ', the next question ' + m.next + ' (want false, true, true)')) return res;
                 }
                 await o.page.waitForTimeout(1500);   // a scan places the mounted answer
                 const readId = () => o.page.evaluate((k) => {
@@ -772,8 +800,9 @@ async function runEngine(engine, opts) {
         if (id === 'STAMP23') {
             if (!r.cardsPartial) return;
             check('PJ26', '[guard] a record stamped by v12.23 (rendered entries) at row 61 on a chat with merged rows is not read where the drawn rows happen to give the same number (92 of 280 loaded, A125 at row 61, the twin text): the card stays "A#?"',
-                r.heldAtFlag === ROWS - 92 && r.cardsPartial.length === 1 && r.cardsPartial[0] === 'A#?',
-                'heldAtFlag=' + r.heldAtFlag + ' cards=' + JSON.stringify(r.cardsPartial) + ' identity at row 61=' + JSON.stringify(r.identity));
+                r.heldAtFlag === ROWS - 92 && !!r.flagRow && !/^hosts=/.test(r.identity || 'hosts=') &&
+                    r.cardsPartial.length === 1 && r.cardsPartial[0] === 'A#?',
+                'heldAtFlag=' + r.heldAtFlag + ' A125 on screen=' + !!r.flagRow + ' cards=' + JSON.stringify(r.cardsPartial) + ' identity at row 61=' + JSON.stringify(r.identity));
             return;
         }
         if (id === 'NOMARK') {
@@ -786,9 +815,12 @@ async function runEngine(engine, opts) {
         if (id === 'BARE31') {
             if (!r.cards) return;
             const want = uuidFor(rowOfQ(31) + 1);
+            const st = r.stored || [];
             check('PJ28', '[new] A31, a merged row between two attachment-only questions (Q31, Q32): its flag saves its uuid and makes "Answer to Q#31"',
-                r.identity === want && r.flagged === 'clicked' && r.cards.length === 1 && r.cards[0] === 'Answer to Q#31',
-                'identity=' + (r.identity === want ? 'its uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cards));
+                r.identity === want && r.flagged === 'clicked' && r.cards.length === 1 && r.cards[0] === 'Answer to Q#31' &&
+                    st.length === 1 && st[0].msgUuid === want,
+                'identity=' + (r.identity === want ? 'its uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cards) +
+                    ' stored=' + (st.length === 1 ? (st[0].msgUuid === want ? 'its uuid' : JSON.stringify(st[0].msgUuid)) : st.length + ' records'));
             return;
         }
         if (id === 'BARETAIL') {
@@ -797,6 +829,14 @@ async function runEngine(engine, opts) {
             check('PJ29', '[new] 92 of 280 rows loaded and only attachment-only questions (Q135-Q140) near A139, the pinned tail included: A139 is placed (its uuid) and its flag makes "Answer to Q#139"',
                 r.heldAtFlag === ROWS - 92 && r.identity === want && r.flagged === 'clicked' && r.cardsPartial.length === 1 && r.cardsPartial[0] === 'Answer to Q#139',
                 'heldAtFlag=' + r.heldAtFlag + ' identity=' + (r.identity === want ? 'its uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cardsPartial));
+            return;
+        }
+        if (id === 'STALEBARE') {
+            if (!r.cardsPartial) return;
+            const wrong = uuidFor(rowOfQ(99) + 1);
+            check('PJ30', '[new] 92 of 280 rows loaded, A125 at the window\'s top (Q125 not mounted) and the attachment-only Q126 below it showing Q100\'s key (Q100 has text): A125\'s flag is never placed as A99',
+                r.flagged === 'clicked' && !!r.flagRow && r.identity !== wrong && r.cardsPartial.length === 1 && r.cardsPartial[0] !== 'Answer to Q#99',
+                'identity=' + (r.identity === wrong ? 'A99\'s uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cardsPartial));
             return;
         }
         if (id === 'LEGACY132') {
@@ -981,7 +1021,7 @@ if (require.main === module) (async () => {
     const arg = (n) => (argv.indexOf(n) !== -1 ? argv[argv.indexOf(n) + 1] : null);
     const b = arg('--browser') || 'chromium';
     const engines = b === 'all' ? ['chromium', 'firefox', 'webkit'] : b.split(',');
-    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16', 'PJ17', 'PJ18', 'PJ19', 'PJ20', 'PJ21', 'PJ22', 'PJ23', 'PJ24', 'PJ25', 'PJ26', 'PJ27', 'PJ28', 'PJ29'];
+    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16', 'PJ17', 'PJ18', 'PJ19', 'PJ20', 'PJ21', 'PJ22', 'PJ23', 'PJ24', 'PJ25', 'PJ26', 'PJ27', 'PJ28', 'PJ29', 'PJ30'];
     const only = arg('--only') ? arg('--only').split(',') : null;
     if (engines.some((e) => ['chromium', 'firefox', 'webkit'].indexOf(e) === -1)) {
         console.log('INVALID: --browser takes chromium, firefox, webkit or all; got ' + b);
