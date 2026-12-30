@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Conversation Navigator
 // @namespace    http://tampermonkey.net/
-// @version      12.22
+// @version      12.23
 // @description  Orbital navigation interface for AI chat platforms — Claude, ChatGPT, Grok, Gemini, Bolt, Lovable, Replit, V0, Base44, Emergent, Perplexity, and Firebase Studio
 // @match        https://claude.ai/*
 // @match        https://chatgpt.com/*
@@ -51,7 +51,7 @@
     // ============================================================
     // VERSION
     // ============================================================
-    var ACN_VERSION = '12.22';
+    var ACN_VERSION = '12.23';
 
     // ============================================================
     // i18n — internationalization string table
@@ -8885,11 +8885,19 @@
     // payload reads an ASSUMED 200K, and the meter says so (v12.18).
     // v12.22: the page, re-read 2026-12-02 (it says "Updated over 3 weeks ago"), lists
     // "Claude Fable 5.2" at 1M tokens; before, a Fable 5.2 chat read 200K as an unlisted model.
+    // v12.23: the page, re-read 2026-12-29 (updated 2026-12-21), lists "Claude Opus 5.6" and
+    // "Claude Sonnet 5.6" at 1M, and says: "If chat and Cowork are combined in your account, Claude
+    // Sonnet 5.6 and Claude Sonnet 5.5 have a 500K token context window, including in regular
+    // chats." Nothing Navi already reads says whether an account is combined (the org list, the
+    // usage read and the conversation JSON, checked 2026-12-29), so both Sonnets read 500K: a
+    // meter that warns early is safer than one that warns late (DEC-074). 'claude-opus-5-6' is the
+    // id measured in three chats' JSON; 'claude-sonnet-5-6' is expected, not measured.
     var CLAUDE_CTX_BY_MODEL = {
         'claude-fable-5-2':  1000000, 'claude-fable-5-1':  1000000, 'claude-fable-5': 500000,
-        'claude-opus-5-5':   1000000, 'claude-opus-5':     1000000,
+        'claude-opus-5-6':   1000000, 'claude-opus-5-5':   1000000, 'claude-opus-5':  1000000,
         'claude-opus-4-8':    500000, 'claude-opus-4-7':    500000, 'claude-opus-4-6': 500000,
-        'claude-sonnet-5-5': 1000000, 'claude-sonnet-5':   1000000, 'claude-sonnet-4-6': 500000,
+        'claude-sonnet-5-6':  500000, 'claude-sonnet-5-5':  500000,
+        'claude-sonnet-5':   1000000, 'claude-sonnet-4-6':  500000,
         'claude-haiku-5-5':  1000000
     };
     var CLAUDE_CTX_FALLBACK = 200000;
@@ -8898,10 +8906,11 @@
     // an id not listed shows as the id itself.
     var CLAUDE_MODEL_NAMES = {
         'claude-fable-5-2': 'Fable 5.2', 'claude-fable-5-1': 'Fable 5.1', 'claude-fable-5': 'Fable 5',
-        'claude-opus-5-5': 'Opus 5.5', 'claude-opus-5': 'Opus 5',
+        'claude-opus-5-6': 'Opus 5.6', 'claude-opus-5-5': 'Opus 5.5', 'claude-opus-5': 'Opus 5',
         'claude-opus-4-8': 'Opus 4.8', 'claude-opus-4-7': 'Opus 4.7', 'claude-opus-4-6': 'Opus 4.6',
         'claude-opus-4-5': 'Opus 4.5', 'claude-opus-4-1': 'Opus 4.1', 'claude-opus-4': 'Opus 4',
-        'claude-sonnet-5-5': 'Sonnet 5.5', 'claude-sonnet-5': 'Sonnet 5', 'claude-sonnet-4-6': 'Sonnet 4.6',
+        'claude-sonnet-5-6': 'Sonnet 5.6', 'claude-sonnet-5-5': 'Sonnet 5.5', 'claude-sonnet-5': 'Sonnet 5',
+        'claude-sonnet-4-6': 'Sonnet 4.6',
         'claude-sonnet-4-5': 'Sonnet 4.5', 'claude-sonnet-4': 'Sonnet 4',
         'claude-haiku-5-5': 'Haiku 5.5', 'claude-haiku-4-5': 'Haiku 4.5',
         'claude-3-opus': 'Opus 3', 'claude-opus-3': 'Opus 3', 'claude-3-7-sonnet': 'Sonnet 3.7',
