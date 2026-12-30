@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ## [12.24 — Claude: Answer Bookmarks Land in Long Chats; Rows Counted as the Page Draws Them] — 2026-12-30
 
-**PR:** #NNN | **Change:** the render predicate gives an empty answer entry right after an answer no row of its own
+**PR:** #120 | **Change:** the render predicate gives an empty answer entry right after an answer no row of its own
 (`inPrevRow`), and the sole-answer rule and the pairs' exactness follow it; an attachment-only question's row is
 identified by its own key (for a question without text) and counts as a neighbour; stored rows' stamps count drawn
 rows, a v12.23 stamp is read only on a chat without merged entries, a record with no stamp never once Claude's paged

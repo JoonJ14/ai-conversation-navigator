@@ -1319,7 +1319,7 @@ review record. Updated 2026-12-29:
   working from `docs/acceptance-checklist.md` (seeded from PRs #88, #90, #92 and #93; each PR appends its steps).
   Until then a version's "owed" line below is expected, not an open problem; waivers are still recorded above. An
   optional 5-minute Safari smoke check after each merge is recorded under its version as "Safari smoke check".
-- **v12.24 (PR #NNN, a waiver by design, DEC-062; Claude's merged answer rows, DEC-076).** Owner acceptance on Safari +
+- **v12.24 (PR #120, a waiver by design, DEC-062; Claude's merged answer rows, DEC-076).** Owner acceptance on Safari +
   Userscripts, Chrome + Tampermonkey and Firefox + Tampermonkey: **owed**, in the consolidated pass
   (`docs/acceptance-checklist.md`, steps 51-53), nothing reported. Safari smoke check: owed. **The owner's report that
   started it** (2026-12-30, Safari + Userscripts, v12.23, a 61-question chat): Q1-Q3 landed; the answer bookmark to A19

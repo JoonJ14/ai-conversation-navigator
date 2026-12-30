@@ -351,7 +351,7 @@ reload, the `[ACN jump]` lines) says what happened.
 
 ---
 
-## v12.24 (PR #NNN): Claude answer bookmarks in long chats with merged answer rows
+## v12.24 (PR #120): Claude answer bookmarks in long chats with merged answer rows
 
 Confirm `data-acn-version` reads **12.24** first. Reload the chat before each step and start at the bottom. Make your
 own test bookmarks and delete them afterwards with their ✕.
