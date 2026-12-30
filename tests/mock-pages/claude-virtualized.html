@@ -93,7 +93,9 @@
     // DOM text cannot match their API text, and a giant row.
     var CFG = window.__MOCK_CONFIG || {};
     var TOTAL_MESSAGES = CFG.totalMessages || 80;   // user+assistant, interleaved
-    var WINDOW_SIZE    = 6;    // messages mounted around the scroll position
+    // Messages mounted around the scroll position. 6 by default; CFG.windowSize sets it (v12.23: live
+    // at a 673 px view, a landing in the middle of a 140-question chat mounted a 3-row cluster).
+    var WINDOW_SIZE    = CFG.windowSize || 6;
     // Final rows pinned mounted at every position. 1 by default; the live site keeps the last
     // ~3 rows mounted (DOM-REFERENCE.md, July 2026), which probes/check-answer-bookmarks.js uses.
     var TAIL_ROWS      = CFG.tailRows || 1;
@@ -103,6 +105,21 @@
     // measured live (TROUBLESHOOTING, Claude's latest-question jump); without it, it is ~2,800 px
     // away and moves down with every scroll, so no jump to it can reproduce the live failure.
     var TAIL_AT_END    = !!CFG.tailAtEnd;
+    // pagedHistory (v12.23, off by default): Claude's paged history, from the live measurement
+    // [Chrome + Tampermonkey, the owner's profile, visible tab, a 280-message chat, 2026-12-29]. Only
+    // the newest `first` messages are in the virtualizer at load (live: 32); rows are numbered from 0
+    // within what is loaded, aria-setsize is the loaded count, and the feed holds a marker:
+    //   div[data-older="held"] > div[data-loads-older-within="400"] + div[role="status"]
+    // When the view comes within 400 px of the top, the marker reads "" and its status shows a
+    // spinner (live: two children) for `ms` (live: 0.2-0.9 s per page, about 0.19 s when held at the
+    // top), then `page` older messages (live: about 30) are prepended, every row renumbered, and the
+    // view kept on the same content (live: scrollTop 0 -> 28,842 after the first page). The marker
+    // reads "held" again while older history remains, and "" with an empty status once it is all in.
+    var PAGED          = CFG.pagedHistory || null;
+    // stickyHeader (v12.23, off by default): the live page's header over the scroller's top (0-45 px, a
+    // scroll-padding-top of 45px on the scroller, measured 2026-12-29).
+    var STICKY_H       = CFG.stickyHeader ? 45 : 0;
+    var HB             = PAGED ? Math.max(0, TOTAL_MESSAGES - (PAGED.first || 32)) : 0;   // held back
 
     // ANSWER MARKUP (October 2026, all off by default so every suite entry renders as before).
     // Measured live in Chrome's page realm, 2026-10-23/24, on the owner's conversations:
@@ -178,6 +195,11 @@
             var idx = Math.min(OBSERVED_H.length - 1, Math.max(0, band + jitter));
             REAL_H.push(OBSERVED_H[idx]);
         }
+        // rowHeights (v12.23): one live chat's measured heights instead of the sampled ones
+        // (probes/fixtures/claude-row-heights-3d7b6dc1.json). Rows past its end keep the sample.
+        if (CFG.rowHeights) {
+            for (var rh = 0; rh < CFG.rowHeights.length && rh < TOTAL_MESSAGES; rh++) REAL_H[rh] = CFG.rowHeights[rh];
+        }
     })();
     // A single flat guess for an unmeasured row — exactly what the real virtualizer
     // does, and the reason scrollHeight moves as rows are measured. Deliberately NOT
@@ -189,7 +211,10 @@
     // make it grow, and the loop's anchor handling was designed around shrinkage.
     // 1150 gives ~6.7% — same direction as the real site, roughly twice the magnitude,
     // so the mock is at least as hard as the case that failed live.
-    var ESTIMATED_H = 1150;
+    var ESTIMATED_H = CFG.estimatedHeight || 1150;
+    // estimatedHeight (v12.23): live in December the estimate sat BELOW the mean, so scrollHeight
+    // GREW as rows were measured (3d7b6dc1, all 280 rows loaded: 287,141 px -> 330,622 px after a
+    // sweep; the true total 330,251). 287,141 / 280 = 1025.5, so the probe passes 1026 px.
     var measured = {};                              // rowIndex -> true once mounted
 
     var DUP_ROWS = CFG.duplicateRows || [];    // same <=25-char question, 2+ times
@@ -449,13 +474,14 @@
     var loadBtn   = document.getElementById('mock-load-earlier');
 
     function hOf(i) { return measured[i] ? REAL_H[i] : ESTIMATED_H; }
-    function heightBefore(idx) { var t = 0; for (var i = 0; i < idx; i++) t += hOf(i); return t; }
+    // Heights are counted from the oldest LOADED message (HB; 0 unless pagedHistory holds some back).
+    function heightBefore(idx) { var t = 0; for (var i = HB; i < idx; i++) t += hOf(i); return t; }
     function heightBetween(a, b) { var t = 0; for (var i = a; i < b; i++) t += hOf(i); return t; }
 
     // Non-linear: walk cumulative heights instead of dividing by a constant.
     function startForScroll(top) {
         var acc = 0;
-        for (var i = 0; i < TOTAL_MESSAGES; i++) {
+        for (var i = HB; i < TOTAL_MESSAGES; i++) {
             if (acc + hOf(i) > top) return i;
             acc += hOf(i);
         }
@@ -473,13 +499,14 @@
         var msg = MESSAGES[index];
 
         var row = el('div');
-        row.setAttribute('data-index', String(index));
-        row.setAttribute('data-rs-index', String(index));
+        // Numbered within what is loaded (pagedHistory); HB is 0 otherwise, as before.
+        row.setAttribute('data-index', String(index - HB));
+        row.setAttribute('data-rs-index', String(index - HB));
 
         var article = el('div');
         article.setAttribute('role', 'article');
-        article.setAttribute('aria-posinset', String(index + 1));
-        article.setAttribute('aria-setsize', String(TOTAL_MESSAGES));
+        article.setAttribute('aria-posinset', String(index - HB + 1));
+        article.setAttribute('aria-setsize', String(TOTAL_MESSAGES - HB));
 
         // sr-only sender label on the WRAPPER — matches the live site, where it sits
         // outside [data-testid="user-message"].
@@ -581,9 +608,9 @@
         // start capped at 284, so rows 290-292 could NEVER mount and every jump to the
         // last questions failed against the MOCK while working live (the real
         // virtualizer mounts right up to the tail: [291,292,293] observed).
-        var maxStart = Math.max(0, TOTAL_MESSAGES - TAIL_ROWS - WINDOW_SIZE);
+        var maxStart = Math.max(HB, TOTAL_MESSAGES - TAIL_ROWS - WINDOW_SIZE);
         var start = startForScroll(container.scrollTop);
-        if (start < 0) start = 0;
+        if (start < HB) start = HB;
         if (start > maxStart) start = maxStart;
         if (start === currentStart && !force) return;
         currentStart = start;
@@ -600,11 +627,87 @@
         spacerTop.style.height = heightBefore(start) + 'px';
         spacerBot.style.height = Math.max(0, heightBetween(end, TOTAL_MESSAGES - TAIL_ROWS)) + 'px';
 
-        loadBtn.style.display = start === 0 ? 'none' : 'block';
+        loadBtn.style.display = start === HB ? 'none' : 'block';
     }
 
-    container.addEventListener('scroll', render, { passive: true });
+    // ── pagedHistory: the marker and the pager (see the knob above) ───────────────────────────
+    var older = null, olderStatus = null, paging = false, pagesLoaded = 0;
+    // pagedHistory.noMarker: the same paging with no marker in the feed (markup drift), so a jump cannot
+    // tell that rows are held back from the count alone.
+    if (PAGED && !PAGED.noMarker) {
+        older = el('div');
+        older.setAttribute('data-older', HB > 0 ? 'held' : '');
+        var within = el('div');
+        within.setAttribute('data-loads-older-within', '400');
+        olderStatus = el('div');
+        olderStatus.setAttribute('role', 'status');
+        older.appendChild(within);
+        older.appendChild(olderStatus);
+        var feedEl = document.getElementById('mock-feed');
+        feedEl.insertBefore(older, document.getElementById('mock-sizer'));
+    }
+    function maybePage() {
+        if (!PAGED || paging || HB <= 0 || container.scrollTop >= 400) return;
+        paging = true;
+        if (older) {
+            older.setAttribute('data-older', '');
+            olderStatus.appendChild(el('div', 'mock-spinner'));
+            var label = el('span', 'sr-only');
+            label.textContent = 'Loading older messages';
+            olderStatus.appendChild(label);
+        }
+        setTimeout(function () {
+            var add = Math.min(PAGED.page || 30, HB);
+            // The view stays on the same content: the first row in view keeps its offset. Taken from the
+            // rendered rows, not from the estimated heights (the prepended rows are measured as they mount).
+            var S = container.getBoundingClientRect(), anchorIdx = null, anchorOff = 0, base = 0;
+            var vis = document.querySelectorAll('#mock-feed [data-index]');
+            for (var vi = 0; vi < vis.length; vi++) {
+                var VR = vis[vi].getBoundingClientRect();
+                if (VR.bottom > S.top && VR.top < S.bottom) {
+                    anchorIdx = +vis[vi].getAttribute('data-index') + HB;   // its message index
+                    anchorOff = VR.top - S.top;
+                    // What lies above the rows (the header, the feed's own children): the row's content
+                    // offset minus the model's height before it.
+                    base = (VR.top - S.top + container.scrollTop) - heightBefore(anchorIdx);
+                    break;
+                }
+            }
+            var top = container.scrollTop;
+            var addedH = heightBetween(HB - add, HB);
+            HB -= add;
+            pagesLoaded++;
+            currentStart = -1;
+            render(true);
+            container.scrollTop = top + addedH;
+            render();
+            // From the model, not from the DOM (the anchor row may not be mounted after the first
+            // write): each render measures the rows it mounts, so place it again until it holds.
+            for (var pass = 0; pass < 4 && anchorIdx !== null; pass++) {
+                var wantTop = base + heightBefore(anchorIdx) - anchorOff;
+                if (Math.abs(container.scrollTop - wantTop) < 1) break;
+                container.scrollTop = wantTop;
+                render();
+            }
+            if (older) {
+                while (olderStatus.firstChild) olderStatus.removeChild(olderStatus.firstChild);
+                older.setAttribute('data-older', HB > 0 ? 'held' : '');
+            }
+            paging = false;
+        }, PAGED.ms || 190);
+    }
+
+    // render(e): the event is truthy, so every scroll re-renders, as the listener did before v12.23.
+    if (STICKY_H) {
+        var sticky = el('div', 'mock-sticky-header', 'position:sticky;top:0;height:' + STICKY_H + 'px;z-index:5;background:#2b2a27;');
+        sticky.setAttribute('data-mock-sticky-header', 'true');
+        container.insertBefore(sticky, container.firstChild);
+        container.style.scrollPaddingTop = STICKY_H + 'px';
+    }
+    container.addEventListener('scroll', function (e) { render(e); maybePage(); }, { passive: true });
     render(true);
+    // A paged chat opens at its newest message, as live.
+    if (PAGED) container.scrollTop = container.scrollHeight;
 
     // The project chat's decoy: the project's name, as a link in a zero-width side panel outside
     // the feed (live: div.w-0 > … > a[href="/project/<uuid>"] > div.font-claude-response).
@@ -665,6 +768,17 @@
             render(true);
         },
         measuredCount: function () { return Object.keys(measured).length; },
+        // Every loaded row measured, as after the user has scrolled through the whole chat by hand.
+        measureAll: function () {
+            for (var mi = HB; mi < TOTAL_MESSAGES; mi++) measured[mi] = true;
+            currentStart = -1;
+            render(true);
+        },
+        // pagedHistory: messages not loaded yet (a row's data-index + heldBack() is its message index)
+        paged: !!PAGED,
+        stickyHeader: STICKY_H,
+        heldBack: function () { return HB; },
+        pagesLoaded: function () { return pagesLoaded; },
         scrollToFraction: function (f) {
             container.scrollTop = Math.round(
                 (container.scrollHeight - container.clientHeight) * f);

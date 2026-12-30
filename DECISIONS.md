@@ -1305,17 +1305,29 @@ this rule eleven times:
 - PR #111 (v12.21), merged 2026-12-01 15:30 UTC as `597385d` (head `6b0c6d9`, `ci-ok` and all 20 checks green) by
   the agent on the owner's word ("Merge: public PR #111 at 6b0c6d9"), before acceptance: a waiver by design (DEC-062).
   Written by the lab's code fix loop; its live results (below) are the pipeline's, not acceptance.
+- PR #119 (v12.23, Claude's paged history and the meter's Opus 5.6 and Sonnet 5.6), merged by the agent under the
+  owner's v12.23 start file (2026-12-29: GitHub's Codex clean twice on the head, `ci-ok`, the live check on the final
+  build), before acceptance: a waiver by design (DEC-062).
 
 A waiver moves the merge, not the debt: each confirm stays owed on the merged build until it is run. Record
 every waiver here, and in the release's CHANGELOG entry.
 
 **Live confirmation status — kept here and nowhere else** (owner, 2026-10-23). CLAUDE.md and the other docs
 point here, so a status cannot go stale in a copy; each release's results are also in its CHANGELOG entry and
-review record. Updated 2026-12-02:
+review record. Updated 2026-12-29:
 - **Since DEC-062 (2026-11-05), owner acceptance is ONE consolidated pass at about v12.20**, on the build current then,
   working from `docs/acceptance-checklist.md` (seeded from PRs #88, #90, #92 and #93; each PR appends its steps).
   Until then a version's "owed" line below is expected, not an open problem; waivers are still recorded above. An
   optional 5-minute Safari smoke check after each merge is recorded under its version as "Safari smoke check".
+- **v12.23 (PR #119, a waiver by design, DEC-062; Claude's paged history, DEC-075; Opus 5.6 and Sonnet 5.6 in the
+  meter, DEC-074).** Owner acceptance on Safari + Userscripts, Chrome + Tampermonkey and Firefox + Tampermonkey:
+  **owed**, in the consolidated pass (`docs/acceptance-checklist.md`, steps 46-50), nothing reported. Safari smoke
+  check: owed. **The owner's report that started it** (2026-12-29): jumps stopped landing in a Claude chat that had
+  grown by 5 to 10 messages; the browser and the chat not named.
+  - **The agent's live A/B, not acceptance** (the owner's Chrome profile, Chrome + Tampermonkey, a visible tab,
+    2026-12-29, chat `3d7b6dc1`): v12.22 landed Q1 on the wrong message and toasted Q70, A1 and A70, 3 of 3 each; the
+    final build `058785e` landed 32 of 32 jumps in one click with no toast. The meter on an Opus 5.6 chat (`165b2f2c`):
+    200K and "17%" on v12.22, 1M and "3%" on v12.23 (CHANGELOG 12.23). Safari and Firefox: not checked live.
 - **v12.22 (PR #113, merged 2026-12-02 before acceptance, a waiver by design, DEC-062; Fable 5.2's 1M window in the
   meter).** Owner acceptance on Safari + Userscripts, Chrome + Tampermonkey and Firefox + Tampermonkey: **owed**, in
   the consolidated pass (`docs/acceptance-checklist.md`, step 45), nothing reported. Safari smoke check: owed.
@@ -12376,3 +12388,111 @@ up to date on 2026-11-24.
   - the broker accepts "needs your go" on one clean Codex answer and requires the second only at "ready to merge";
   - the frozen jump check is uncalibrated in the baseline, yet the loops' CI still counts it (it never makes a job);
   - a fix check skips the session's public-checkout, lab-at-main and CI start checks.
+
+---
+
+## DEC-074: Claude's Sonnet 5.6 and 5.5 Read a 500K Window, Because Navi Cannot Tell a Combined Account (2026-12-29)
+
+**Date:** 2026-12-29 | **Stage:** v12.23 | **Decided by:** the owner's rule in the v12.23 start file, applied after the
+check it asked for
+
+### The rule on the page
+The help center's "Chatting with Claude" table (https://support.claude.com/en/articles/8606394, read raw 2026-12-29;
+the page dated 2026-12-21) lists Claude Opus 5.6 and Claude Sonnet 5.6 at 1M tokens, and says under the table: if chat
+and Cowork are combined in an account, Claude Sonnet 5.6 and Claude Sonnet 5.5 have a 500K token context window,
+regular chats included. Every other row matched Navi's table (Fable 5.2 and 5.1 1M, Fable 5 500K, Opus 5.5 and 5 1M,
+Opus 4.8, 4.7 and 4.6 500K, Sonnet 5 1M, Sonnet 4.6 500K, Haiku 5.5 1M; "outside of these models ... 200K").
+
+### What was checked for a signal
+The owner's start file: look in the data Navi already reads for anything that says whether the account is combined, and
+add no new kind of request. Navi reads three things on Claude: the org list (`/api/organizations`), the usage read
+(`/api/organizations/<org>/usage`) and the conversation JSON. Checked by key name and shape [Chrome + Tampermonkey, the
+owner's profile, page realm, GET reads only, 2026-12-29]:
+- the org list: no key naming Cowork or a combination; `claude_ai_bootstrap_models_config` null; `active_flags` empty;
+  the 58 org settings hold none; the capabilities hold none;
+- the usage read: a `seven_day_cowork` bucket (null on this account), `usage_scopes` null, each limit's `scope` null, a
+  `seven_day_breakdown` with rows `claude_code`, `chat`, `cowork`, `other` (a breakdown of use, not a statement of
+  combination);
+- the conversation JSON: its top-level keys and `settings` keys hold none.
+
+No reliable signal, so the owner's fallback applies.
+
+### Decision
+`CLAUDE_CTX_BY_MODEL` gives `claude-sonnet-5-6` and `claude-sonnet-5-5` **500K** for every account, and
+`claude-opus-5-6` 1M; `CLAUDE_MODEL_NAMES` names "Opus 5.6" and "Sonnet 5.6". **Why 500K and not 1M:** a meter that
+warns early is safer than one that warns late. An account that is not combined sees the meter reach its 95% alert at
+about 475K of a real 1M; one that is combined would, at 1M, see no warning before its chat is summarized.
+
+`claude-opus-5-6` is measured (3 of 180 of the owner's recent chats store it, the same day); `claude-sonnet-5-6` is
+expected, not measured: none of the 180 is a Sonnet 5.6 chat, and Navi never sends a message to make one. If Claude
+stores another id, the meter shows that id at 200K, as for any unlisted model.
+
+The lab's checker keeps its own copy of the windows (`PUBLISHED_WINDOWS` in `pipeline/checker/logic.js`) with the same
+models and the same 500K, merged with this release: a checker at 1M would fail a correct Navi and start a fix loop for
+nothing.
+
+### Alternatives considered
+- **1M for both Sonnets (the table's figure):** rejected by the owner's rule: late warnings on a combined account.
+- **A setting for the user to say "combined":** not asked for; one more control for a case Navi cannot verify.
+- **A new request to find the account's state:** excluded by the owner's spec.
+
+### Revisit when
+The page changes the rule, or a field Navi already reads starts saying which accounts are combined.
+
+---
+
+## DEC-075: Claude's Paged History: a Jump Pages the Whole History In First, Then Runs the Settle Loop Unchanged (2026-12-29)
+
+**Date:** 2026-12-29 | **Stage:** v12.23 | **Layer:** 4 (state) with Layer 1 changes (DOM-REFERENCE, "December 2026")
+
+### What changed on the page
+Measured live (Chrome + Tampermonkey, the owner's profile, a visible tab, chat `3d7b6dc1`, 140 questions, 2026-12-29):
+a load holds only the newest 32 messages; each time the view comes within 400 px of the top the page fetches about 30
+older ones and prepends them, numbering every row again from 0. A marker in the feed (`[data-older]`) reads "held"
+while older history waits. Navi's own read of the conversation still returns the whole path.
+
+### What it broke (v12.22, measured)
+Every part of the settle loop that equates a row number with a position in the conversation. Navigate or a bookmark to
+Q1 from the bottom called row 0 of the loaded part Q1 (no toast, one page further up per click). A middle target, or an
+answer bookmark to A1, toasted 3 of 3 and the view went back. An answer loaded after the first page stayed "A#?".
+
+### Decision
+- **`ciJumpToFullPathIndex` pages the history in first** (`ciPageHistoryIn`) when the page holds part of it back
+  (the marker is there and reads "held", or fewer rows than the index renders), then runs the existing loop
+  (`ciJumpLoop`) in the row model it was built for. The pager writes `scrollTop = 0` only (DEC-024), owns its token,
+  busy flag and user-scroll abort like the loop, ends on the whole history, the marker saying nothing is left (300 ms),
+  no page for 4 s, or 30 s in all, and logs one `[ACN] history: paged in N page(s), rows A -> B of C in T ms, end=…`
+  line. A failure puts the view back by its distance from the bottom, which prepended pages do not change.
+- **Identity over counts:** the head rule (row 0 = Q1) and the text match refuse a row whose own `data-turn-key` names
+  another message (`ciRowNamesOther`, which reads an answer's December key: its question's uuid + "-hub-reply").
+- **The snapshot's rows in the page's numbering** (`_ciSnapshotRows`, `ciRowShift`): on the paged page the boundary
+  comes from the newest keyed question's row and its position, so answers are placed and new turns detected at any
+  load level; once everything is in, the load-time warning lifts (the two overlap: either alone places the answers;
+  both removed, PJ7 and PJ13 fail).
+- **A stored bookmark row is read only in its own numbering** (`_bmRowValid`): a record made on the paged page stores
+  how many messages lay before row 0 (`pendingShift`, -1 when not yet known); its row is read (the row proofs, the
+  question migration, the flag match, the jump by row) only while that number holds. A turn appended does not change
+  it; a page of older messages or a reload does. A record from before v12.23 (no stamp) is read only where v12.22 itself
+  placed rows, below the load's first row count. A record with no row never reaches the pre-v12.0 text match.
+- **The loop's geometry,** two fixes that apply to every Claude jump: the anchor comes from the cluster in view, never
+  the pinned tail (live: 4 rows), and so does the bisect's tail exclusion. And a target that lands by its top lands
+  below Claude's 45 px header (the scroller's `scroll-padding-top`).
+
+### Alternatives considered
+- **Page only until the target is loaded:** faster on very long chats (Tier 2's W3: about 12 s extrapolated for 1,500
+  messages, against 3.5–4.9 s measured live for 280), but the loop would then run on renumbered rows, which is exactly the
+  state that failed, and it is unmeasured. Logged (ROADMAP 33).
+- **Translate every row number by the loaded part's offset inside the loop:** touches every mapping function (the
+  predicate, the anchors, the extremes, the aim); the owner's spec: do not redesign the jump.
+- **Parse the answers' new key to place answers without adjacency:** possible (the key holds the question's uuid), but
+  measured on one chat only; logged (ROADMAP 37).
+- **Stored rows (Tier 3 rounds 1-5), tried in order:** no row while history is held back (a rowless record then
+  reached the pre-v12.0 text match, and a lit flag stopped matching its record); every row in the whole history's
+  numbering (it misread every v12.22 record, which holds page-local rows); the row count as a stamp (an appended turn,
+  a reload and a page-back to the same count fooled it). Kept: the shift, which is what a row's meaning depends on.
+
+### Gates
+`probes/check-claude-paged-jump.js` (PJ1-PJ15, run by `check-claude-far-jump.js` so CI's lanes are unchanged), on the
+mock's `pagedHistory` mode built from the live measurement and the chat's own row heights
+(`probes/fixtures/claude-row-heights-3d7b6dc1.json`). Every fix has a check that fails without it (the mutants in the
+commit messages).

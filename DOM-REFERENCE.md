@@ -199,11 +199,52 @@ detach-and-remount usually produces a silent **no-op** on a disconnected node. T
 
 ## Claude
 
-**Inspected:** Jul 26, 2026 (live site — full re-inspection)
+**Inspected:** Jul 26, 2026 (live site — full re-inspection); December 2026's paging and row keys below
 **Selector:** `[data-testid="user-message"]`
 **Fallback:** `[data-testid="user-human-turn"]`, `.\!font-user-message`, `[data-testid="user_message"]`, `div.bg-bg-300` filtered by `.items-end`
 
 > ⚠️ **Claude virtualizes its message list with recycling.** Only ~3–5 user turns are mounted at any moment; the rest are unmounted. Selector counts here describe the *mounted window*, not the conversation. Message enumeration comes from the API-backed conversation index (DEC-021), not from these selectors. They remain the degraded fallback.
+
+### December 2026: the history is paged in, and the answers' keys changed (measured live: Chrome + Tampermonkey, the owner's profile, visible tab, viewport 943x673, Navi 12.22 installed, chat `3d7b6dc1` (140 questions, 280 path entries), page realm, GET reads only, 2026-12-29)
+
+**Layer 4 again, a second shape: the page no longer holds the whole conversation.** Until now every row was in the
+virtualizer from the load ("Load earlier messages is not a pagination gate", July, below). Now a load holds the newest
+**32** messages, and older ones arrive in pages from the server:
+
+| What | Measured |
+|---|---|
+| At load | `aria-setsize` **32** on a 280-entry path; rows `data-index` 28–31 mounted at the bottom; row 28 = path entry 276 |
+| A page | when the view comes within 400 px of the top (`data-loads-older-within="400"`), the page POSTs `/claudeai-rpc/anthropic.bard.api.v1alpha.ConversationService/ReadConversationHistory` (Resource Timing: 125–153 ms, 101–116 KB each) and prepends about 30 messages: 32 → 62 → 90 → 122 → 154 → 186 → 218 → 250 → 280 |
+| Row numbers | **renumbered from 0 on every page**: `data-index` counts within what is loaded, so a message's row changes as pages arrive (path 276: row 28 at load, row 276 once all is in); `aria-posinset = data-index + 1` still |
+| The view | kept on the same content: `scrollTop` 0 → 28,842 after the first page |
+| Time | held at the top, all 280 in after 8 pages and about 1.55 s (page by page 150–200 ms); one page at a time with 2.5 s waits, 211–853 ms each |
+| The marker | a direct child of `[role="feed"]`: `div[data-older]` > `div[data-loads-older-within="400"]` + `div[role="status"]`. `data-older="held"` while older history waits; `""` with two children in the status (a spinner and 22 characters of text) while a page loads; `""` with an empty status once nothing is left (after the last page, `held` for about 30 ms first) |
+| Once all is in | `data-index` equals the path position again (offset 0), and stays so for the page session (every later jump read `aria-setsize` 280) |
+| Navi's own read | unchanged: `GET …/chat_conversations/<id>?tree=True&…` still returns the whole tree (294 messages, path 280) |
+
+The page's own reads are new too (not used by Navi): `ConversationService/StreamTimeline`, `ReadConversation?via=rest`,
+`ReadConversationHistory`, `ReportViewing`, and `chat_conversations_v2?limit=30&…` for the sidebar.
+
+**Rows changed (Layer 1):**
+- An **answer row's `data-turn-key`** is now its **question's** uuid followed by `-hub-reply` (46 characters), not
+  the answer's own uuid; a question row's is still its uuid. So `ciRowTurnKey` gives answers no identity, and Navi's
+  console says "row N has no usable data-turn-key (not a uuid)"; "2 of 4 mounted rows carry a usable data-turn-key".
+- **`data-perf-row` is gone** (rows carry only `data-testid="transcript-row"`, `data-index`, `data-rs-index`, and
+  `data-last-message` on the last).
+- `aria-setsize` sits on an **`ARTICLE`** element with `role="article"` (November: a `div`).
+- The feed is `div[data-turns][data-testid][role="feed"][aria-busy][data-perf-region][aria-label]…`; its children:
+  `p.sr-only`, `div[data-warned]`, a `span`, `div[data-older]`, the sizer (`data-rocksteady-sizer`, 281 children
+  with all loaded), `transcript-trailing`, `transcript-end`, `div[data-rows-end]`. No `transcript-sizer` testid.
+
+**Heights** (every row measured by a sweep, all 280 loaded): 101–12,515 px, mean 1,179; questions mostly 312 px (the
+300 px fold plus padding). `scrollHeight` with all loaded **grew** from 287,141 to 330,622 px as the sweep measured the
+rows: the estimate for an unmeasured row now sits **below** the mean. July's record (below) measured it shrinking,
+387,132 → 375,082, on another chat with another page: both stand in their contexts. The heights are in
+`probes/fixtures/claude-row-heights-3d7b6dc1.json` (geometry only).
+
+**Not measured:** whether a message sent while part of the history is held back changes the paging; Safari and
+Firefox (this record is Chrome's); a project chat; a chat of 32 messages or fewer (all of it would load at once, if the
+first page is a fixed 32).
 
 ### November 2026: Experiment 1's structure captures (measured live: 8 browser × OS pairs, free test accounts, Navi 12.19 installed, checker 0.3.2, one 3-question chat at `/chat/<uuid>`, text replaced by filler, 2026-11-18/19)
 
@@ -564,6 +605,12 @@ That is ~9–10 messages of error, so any absolute pixel target computed once go
 `sr-only select-none`, 1×1 px, positioned off-screen — a keyboard affordance. All rows are
 in the virtualizer from load: a single jump from the bottom to offset 0 mounted index 0 and
 `aria-setsize` did not change.
+
+**Contradicted 2026-12-29; both results stand in their contexts.** On the owner's 140-question chat `3d7b6dc1`
+[Chrome + Tampermonkey, the owner's profile, visible tab, Navi 12.22 installed] the page held only the newest 32
+messages at load (`aria-setsize` 32) and paged the rest in from the top, renumbering every row ("December 2026",
+above). The July record was another chat, five months earlier; the December behaviour is the one Navi now handles
+(DEC-075).
 
 **Imperative API:** none for indexing. The container's React ref exposes
 `getScrollContainer`, `scrollToBottom`, `setPinToBottom`, `isPinned`, `getLastUserInputAt`,

@@ -78,7 +78,7 @@ const MUTANTS = [
                '            if (false) {']] },
     { id: 'M15', what: 'an unplaced flag matches a hash record with no row',
       runs: 'R6', expect: ['A32'],
-      edits: [['            return !b.msgUuid && b.contentHash === entityId && b.pendingRow === rowIdx;',
+      edits: [['            return !b.msgUuid && b.contentHash === entityId && b.pendingRow === rowIdx && _bmRowValidForFlag(b);',
                '            return !b.msgUuid && b.contentHash === entityId &&\n' +
                '                   !(typeof b.pendingRow === \'number\' && b.pendingRow >= 0 && b.pendingRow !== rowIdx);']] },
     { id: 'M16', what: 'a record bound only by inference counts as the original, so the proven record is removed',

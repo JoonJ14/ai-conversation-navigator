@@ -205,7 +205,11 @@ again from that real anchor.
 
 | Function | Role |
 |---|---|
-| `ciJumpToFullPathIndex(idx, done)` | the settle loop; `done(ok, element)` |
+| `ciJumpToFullPathIndex(idx, done)` | v12.23: the front door. On Claude's paged page, while history is held back (`ciHistoryPartial`), pages it in first (`ciPageHistoryIn`), then the settle loop; elsewhere the loop alone. `done(ok, element, reason)` |
+| `ciJumpLoop(idx, done)` | the settle loop (v12.22's body; v12.23: the head rule's identity guard, the in-view anchor, the in-view tail exclusion) |
+| `ciHistoryMarker()` / `ciHistoryPartial()` / `ciPageHistoryIn()` | v12.23 (DEC-075): the feed's `[data-older]` marker ("held" / loading / done), "rows held back", and the pager: `scrollTop = 0` until all is in, the marker says nothing is left, 4 s without a page, or 30 s; one `[ACN] history: paged in …` line |
+| `ciRowShift()` / `_bmRowValid(b)` | v12.23: messages held back before row 0 (the snapshot boundary in the page's numbering), and a stored bookmark row read only while its `pendingShift` holds |
+| `ciRowNamesOther(row, idx)` | v12.23: the row's own `data-turn-key` names another message (an answer's December key: its question's uuid + `-hub-reply`); the head rule and the text match refuse such a row |
 | `ciMountedRows()` | mounted rows as `{dataIndex, el, isUser}` — reads the virtualizer's own `data-index` |
 | `ciDeriveRowOffset()` | `data-index → _ciFullPath` offset, re-derived per jump from EVERY mounted user row; `null` on disagreement |
 | `ciDataIndexToFullPath()` / `ciFullPathToDataIndex()` | named conversions; **return `null` rather than guessing** |
@@ -222,6 +226,12 @@ Constants are measured, not guessed: `CI_JUMP_SETTLE_CAP_MS` 800 (median settle 
 max 668), `CI_JUMP_TOLERANCE_ROWS` 5 (window is 3–10 rows), `CI_JUMP_MAX_ITERATIONS` 24 (raised from 8 in `5f2a8be`, resolve-on-arrival).
 There is deliberately no pinned-tail constant: the extra cluster is not a stable size
 (one probe run showed none at all, another showed one at every sample).
+
+**Since v12.23 the history may not all be in the virtualizer** (DEC-075; DOM-REFERENCE, "December 2026"). Claude loads
+the newest 32 messages and prepends older pages as the view nears the top, numbering rows within what is loaded. A row
+number is then not a place in the conversation: the loop runs only once `ciPageHistoryIn` has paged everything in, and a
+bookmark's stored row is read only in its own numbering (`_bmRowValid`). Never persist or compare a `data-index` across
+a page arriving.
 
 **Invariants specific to the loop:**
 
@@ -309,6 +319,8 @@ Perplexity, and "Conversation turns" on the other platforms.
     `CLAUDE_MODEL_NAMES`), the summary line and the 95% alert (no marker on the path). It returns whether the alert
     shows, which suppresses Path A's 85% line.
   - `orbClaudeCtxLimit()` gives `known: !!model`, so "assumed" means only that no model was identified.
+  - Since v12.23 both Sonnets (5.6, 5.5) read 500K for every account (DEC-074: the help center's rule for accounts
+    that combine chat and Cowork, which Navi cannot detect).
 - **ChatGPT:** `orbRenderGptMeter`.
   - The window is `GPT_CTX[plan][mode]`: the plan from `orbGptPlan()` (the `chatgptPlan` setting) and the mode from
     `GPT_MODE_BY_SLUG[orbGptLatestSlug()]`, the newest answer's `slug`, which the adapter keeps per answer.

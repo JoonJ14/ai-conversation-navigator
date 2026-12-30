@@ -170,7 +170,8 @@ GitHub Actions runs on push/PR to `main`, and on `workflow_dispatch` (any branch
   each probe job's log, prefixed `[A|B check-…]`; PR #95's run 43069811015 on `116d10b`, equal per probe x engine
   to the old layout's run 42437401493 except `check-gemini-index`, whose two halves report R1 and E twice: 83 = 81
   + 2]. A probe that gains or loses checks moves its row on purpose; any other change to a row is a finding.
-  (v12.22: `check-ctx-limit` 11 → 12, its new check L11, Fable 5.2's 1M window.)
+  (v12.22: `check-ctx-limit` 11 → 12, its new check L11, Fable 5.2's 1M window. v12.23: `check-ctx-limit` 12 → 15,
+  L12-L14; `check-claude-far-jump` 8 → 25, the paged-history probe's 17 lines run inside it, DEC-075.)
 
   | probe | job, lane | chromium | firefox | webkit |
   |---|---|---|---|---|
@@ -187,8 +188,8 @@ GitHub Actions runs on push/PR to `main`, and on `workflow_dispatch` (any branch
   | `check-gm-storage` | `probes meter+jumps`, lane B | 32 | 32 | 32 |
   | `check-gpt-fallback` | `probes meter+jumps`, lane B | 9 | 9 | 9 |
   | `check-turn-counter` | `probes meter+jumps`, lane B | 9 | 9 | 9 |
-  | `check-ctx-limit` | `probes meter+jumps`, lane B | 12 | 12 | 12 |
-  | `check-claude-far-jump` | `probes meter+jumps`, lane B | 8 | 8 | 8 |
+  | `check-ctx-limit` | `probes meter+jumps`, lane B | 15 | 15 | 15 |
+  | `check-claude-far-jump` | `probes meter+jumps`, lane B | 25 | 25 | 25 |
   | `check-tokenizer` | `probes meter+jumps`, lane B | 12 | — | — |
   | `check-subsegments` | `probes meter+jumps`, lane B | 7 | — | — |
   | `check-usage-state` | `probes meter+jumps`, lane B | 13 | — | — |

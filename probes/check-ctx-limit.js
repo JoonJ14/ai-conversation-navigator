@@ -21,6 +21,9 @@
 //   D  (no model field)                                 -> 200K, assumed
 //   E  'claude-sonnet-4-6-20260101' (a dated table key) -> 500K, model
 //   F  'claude-fable-5-2'                               -> 1M,   model (v12.22; v12.21: 200K, unlisted)
+//   G  'claude-opus-5-6'                                -> 1M,   model (v12.23; v12.22: 200K, unlisted)
+//   H  'claude-sonnet-5-6'                              -> 500K, model (v12.23; v12.22: 200K, unlisted)
+//   I  'claude-sonnet-5-5'                              -> 500K, model (v12.23; v12.22: 1M)
 // A long first (unrendered) assistant message puts the estimate near 80K tokens, so the three
 // limits give visibly different percentages.
 //
@@ -43,6 +46,13 @@
 //   L10 [new] Path A on D: meta "(hybrid, limit assumed)", 200000 / assumed
 //   L11 [new] F: 1000000 / model / claude-fable-5-2, meta "/ 1M tokens (est.)", the label "Fable 5.2 · 1M
 //             window" (v12.22: the help center lists Claude Fable 5.2 at 1M; v12.21 read 200K and the raw id)
+//   L12 [new] G: 1000000 / model / claude-opus-5-6, meta "/ 1M tokens (est.)", the label "Opus 5.6 · 1M window"
+//             (v12.23: the help center lists Claude Opus 5.6 at 1M; v12.22 read 200K and the raw id)
+//   L13 [new] H: 500000 / model / claude-sonnet-5-6, meta "/ 500K tokens (est.)", the label "Sonnet 5.6 · 500K
+//             window" (v12.23, DEC-074: 500K where chat and Cowork are combined, and Navi cannot tell; v12.22
+//             read 200K and the raw id)
+//   L14 [new] I: 500000 / model / claude-sonnet-5-5, meta "/ 500K tokens (est.)", the label "Sonnet 5.5 · 500K
+//             window" (v12.23, DEC-074, the same rule; v12.22 read 1M)
 //   E  no page errors on any page
 // Preconditions (INVALID, not FAIL): the index loaded ("conversation index ready" logged),
 // Navigate lists the 8 questions, document.visibilityState is visible, #acn-ctx-pct exists, and
@@ -74,6 +84,9 @@ const CONVS = {
     D: { uuid: 'dddddddd-0000-4000-8000-00000000000d', model: undefined },
     E: { uuid: 'eeeeeeee-0000-4000-8000-00000000000e', model: 'claude-sonnet-4-6-20260101' },
     F: { uuid: 'ffffffff-0000-4000-8000-00000000000f', model: 'claude-fable-5-2' },
+    G: { uuid: '66666666-0000-4000-8000-000000000006', model: 'claude-opus-5-6' },
+    H: { uuid: '77777777-0000-4000-8000-000000000007', model: 'claude-sonnet-5-6' },
+    I: { uuid: '88888888-0000-4000-8000-000000000008', model: 'claude-sonnet-5-5' },
 };
 const B_LINE = '[ACN] context limit: model=claude-opus-5 limit=1000000 source=model';
 
@@ -414,6 +427,24 @@ async function runEngine(engine, raw, quiet) {
             f.r.label === 'Fable 5.2 \u00b7 1M window' && pctAgrees(f.r, 1000000), fmt(f.r));
     }
     await finish(f);
+
+    // G, H, I (L12-L14): the v12.23 rows. Each is its own model, label and window.
+    const NEW_ROWS = [
+        ['L12', 'G', 'claude-opus-5-6', 1000000, '1M', 'Opus 5.6'],
+        ['L13', 'H', 'claude-sonnet-5-6', 500000, '500K', 'Sonnet 5.6'],
+        ['L14', 'I', 'claude-sonnet-5-5', 500000, '500K', 'Sonnet 5.5'],
+    ];
+    for (const row of NEW_ROWS) {
+        const [id, key, model, lim, limText, name] = row;
+        const s = await loadAndRead(key);
+        if (precondition(id, s.r)) {
+            check(id, key + ' (' + model + '): ' + limText + ' from the model, labelled "' + name + ' \u00b7 ' + limText + ' window"',
+                s.r.limit === String(lim) && s.r.source === 'model' && s.r.model === model &&
+                (s.r.meta || '').indexOf('/ ' + limText + ' tokens (est.)') !== -1 && (s.r.meta || '').indexOf('limit assumed') === -1 &&
+                s.r.label === name + ' \u00b7 ' + limText + ' window' && pctAgrees(s.r, lim), fmt(s.r));
+        }
+        await finish(s);
+    }
 
     // L6: B, then a switch to D with Navigate open. No hook can see the switch (the prototype's
     // pushState); one throwaway node makes the message observer schedule a scan.

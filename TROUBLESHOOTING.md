@@ -266,6 +266,79 @@ symptom-level detail.
 
 ---
 
+## RESOLVED (v12.23) — Claude's paged history: jumps stopped landing once a chat grew past its first page (2026-12-29)
+
+**Phase:** v12.23 | **Severity:** High — Navigate, bookmarks, Search and Summary jumps on any Claude chat longer than
+its first 32 messages | **Status:** fixed in v12.23 (DEC-075); live on Chrome only; Safari and Firefox owed (DEC-031)
+
+### Symptom
+The owner's report (2026-12-29): in a Claude chat that had grown by about 5 to 10 messages, jumps stopped landing, with
+"That message is not currently rendered"; some jumps did not move the page; after scrolling up by hand a jump went past
+the message or stopped short. The browser and the chat were not named.
+
+### Measurement context
+Chrome + Tampermonkey, the owner's profile, a visible tab (943×673, scroller 673 px), Navi 12.22 installed, chat
+`3d7b6dc1` (140 questions, 280 path entries, Opus 5), `acnJumpDebug` on, the page realm for the measuring helpers and
+read-only GETs; 2026-12-29. Every target found by its own `data-turn-key`, never by text.
+
+### Diagnosis / root cause
+1. **The page changed first.** `aria-setsize` read 32 with rows 28-31 mounted, and Navi's own warning said "predicted 280
+   rendered rows, aria-setsize reports 32". Scrolling to the top grew it 32 → 62 → 90 → … → 280, each page a
+   `ReadConversationHistory` request, with every row renumbered from 0 (DOM-REFERENCE, "December 2026").
+2. **The log named each exit.** Navigate to Q1 from the bottom: `ARRIVE via extreme-row row=0` at path 248 (the row-0
+   rule took the oldest loaded row for Q1); Q70: `EXIT=no-progress` (the target, path 138, below the loaded part, which
+   began at 158; the loop aimed at row 138 and clamped). The failed jumps restore the start position, which is why the
+   page "did not move".
+3. **With everything loaded,** Q70 still toasted: `EXIT=no-progress` after 22 iterations, the trace showing the high
+   bound set to row 276 at the view's 145,112 px. The median pair was a pinned-tail row: the answers' keys
+   (`<question uuid>-hub-reply`) gave no pairs, so the cluster held one and the tail two.
+4. **A70's flag stayed "A#?":** `_ciSnapshotRows()` kept the load-time 32, so an answer at row 139 was never placed.
+5. Measured, not inferred: items 1–4. Inferred: that the owner's chat crossed 32 messages between the bookmark that worked
+   and the jumps that failed (the owner's chat was not named, so it was not checked).
+
+### What was tried
+- **Page only to the target, then translate rows in the loop:** set aside (the loop's aim, extremes and anchors all
+  read row numbers; the spec: do not redesign the jump). Paging everything first keeps the loop in the model it was
+  built for. Its cost is latency on very long chats (ROADMAP 33).
+- **Stored bookmark rows (Tier 3 rounds 1-4):** a row number taken while history is held back names another message
+  after a page. Tried in order: keeping no row (a rowless record reached the pre-v12.0 text match), the whole history's
+  numbering (regressed v12.22's own records and checks), the row count as a stamp (an appended turn plus a reload fooled
+  it). Kept: the shift, how many messages lie before row 0 (`pendingShift`), which an appended turn does not change and a
+  page or a reload does.
+
+### Fix
+DEC-075, and CHANGELOG 12.23: the page-in, identity over counts, the boundary in the page's numbering, the in-view
+anchor and tail exclusion, the landing below the header, and stored rows read only at their own shift.
+
+### Results & verification
+- [live, the agent's check, not acceptance: Chrome + Tampermonkey, the owner's profile, a visible tab, chat
+  `3d7b6dc1`, 2026-12-29] **v12.22:** Navigate and the Q#1 card to Q1 from the bottom: 3 of 3 each on the wrong
+  message, no toast; Navigate, the Q#70 and A#70 cards to Q70/A70 from the bottom and the A#1 card: the toast, 3 of 3
+  each; with the history loaded by hand, Navigate to Q70: the toast 3 of 3; Q140 and A140 from the top: landed.
+  **v12.23, the final build (`058785e`, verified by its log line's source line):** 32 of 32 jumps landed in one click
+  with no toast, the target in view below the header and still there 2 s later: the first click after a fresh load for
+  Navigate Q1 and Q70 and the Q1, A1, Q70 and A70 cards; then Navigate Q1 (2), Q70 (3) and Q140 from the top (3), and the
+  six cards from their opposite ends (3 each). The page-in: 8 pages, 32 → 280 rows, 3.5–4.9 s. The test card on A70,
+  "A#?" on v12.22, read "Answer to Q#70".
+- [live, the same context] **The meter** on an Opus 5.6 chat (`165b2f2c`): v12.22 `limit=200000`, "17%", "~34.2K / 200K
+  tokens (est.)", line `claude-opus-5-6 · 200K window`; v12.23 `limit=1000000`, "3%", "~34.2K / 1M tokens (est.)",
+  "Opus 5.6 · 1M window". No Sonnet 5.6 chat exists to read; the one Sonnet 5.5 chat was not opened (`check-ctx-limit`
+  L14 covers its 500K).
+- **Not checked live:** Safari + Userscripts and Firefox + Tampermonkey (owner acceptance, DEC-031); a chat that grows
+  while you watch (the chat at rest failed, so the growing case was not needed); the owner's own chat (not named).
+- [probe, Playwright, headless, this Mac] `check-claude-paged-jump` 17 of 17 on this build; v12.22 fails 13 (PJ3 and
+  PJ14/PJ15, the guards, and PJ11's unmeasured run pass on both). Every fix has a mutant its check fails on (the commit
+  messages). `check-ctx-limit` 15 of 15; v12.22 fails L12-L14.
+- [local, Playwright, headless, this Mac, 2026-12-29 02:26–03:08Z, head `058785e`] `npm test` 562 of 562 on Chromium,
+  Firefox and WebKit (no retries); every probe on Chromium, and the 15 three-engine probes on Firefox and WebKit: 51 of
+  51 runs exit 0. `check-claude-far-jump` 25 PASS lines per engine (its own 8 and the paged probe's 17);
+  `check-ctx-limit` 15.
+- [review] Tier 1 Fable, Tier 2 Opus, Tier 3 the Codex CLI on `gpt-6.3-astra` at xhigh (the owner's model choice that
+  day, in place of the start file's `gpt-6.2-astra`), five rounds, the cap: 1 CRITICAL / 9 WARN, 4 / 8, 6 / 3, 1 / 5,
+  1 / 4; the last round's fixes were reviewed by no local round (GitHub's Codex next) (`reviews/review-2026-12-29-058785e.md`).
+
+---
+
 ## RESOLVED — Summary Generate/Export Freezes Firefox on Long Conversations (since v12.0)
 
 **Severity:** Medium-High — features completed correctly, but the tab near-froze |

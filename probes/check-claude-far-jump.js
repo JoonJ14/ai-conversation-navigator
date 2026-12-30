@@ -1,6 +1,8 @@
 // Checks for Claude's far mounted jump (v12.16 part A): the latest question, clicked from the top.
 //
 // Run: node probes/check-claude-far-jump.js [--browser chromium|firefox|webkit|all] [-j N] [--only F1,F4] [--quiet] [--trace]
+//      Without --only it then runs check-claude-paged-jump.js's checks (J1-J9, v12.23) on the same engine: CI
+//      runs this probe, and that way the paged-history gate is in CI with no change to the CI lanes.
 //      ACN_SCRIPT=/path/to/other.user.js node probes/check-claude-far-jump.js
 //      ACN_MOCK=/path/to/mock.html runs against another copy of the virtualizing mock
 // Exits non-zero on any failed check or invalid run.
@@ -520,6 +522,9 @@ async function runEngine(engine, opts) {
     if (!(jobs >= 1)) { console.log('INVALID: -j takes a positive integer'); process.exit(1); }
     const opts = { quiet: argv.includes('--quiet'), trace: argv.includes('--trace'), only, jobs };
     let code = 0;
-    for (const e of engines) code = Math.max(code, await runEngine(e, opts));
+    for (const e of engines) {
+        code = Math.max(code, await runEngine(e, opts));
+        if (!only) code = Math.max(code, await require('./check-claude-paged-jump.js').runEngine(e, { quiet: opts.quiet, only: null, jobs: argv.indexOf('-j') !== -1 ? opts.jobs : 2 }));
+    }
     process.exit(code);
 })().catch((e) => { console.error(e); process.exit(2); });
