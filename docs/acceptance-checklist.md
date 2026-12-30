@@ -351,6 +351,28 @@ reload, the `[ACN jump]` lines) says what happened.
 
 ---
 
+## v12.24 (PR #120): Claude answer bookmarks in long chats with merged answer rows
+
+Confirm `data-acn-version` reads **12.24** first. Reload the chat before each step and start at the bottom. Make your
+own test bookmarks and delete them afterwards with their ✕.
+
+51. **Claude, an answer bookmark far up a long chat** (`146d65d2`, or your own 61-question chat from the report):
+    bookmark the answer to Q19 (scroll up to it by hand), reload, scroll to the bottom, click the card: it lands in one
+    click, no toast, and reads "Answer to Q#19". v12.23 moved a little, then "That message is not currently rendered".
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+52. **Claude, a 200+ question chat** (`6e1441cf`): bookmark the answers to Q100 and Q240 (Q240's question has a
+    second, empty answer entry): both cards read "Answer to Q#N", not "A#?"; from the bottom, after a reload, each lands
+    in one click, no toast. The console says "all 496 rows loaded; the rows line up with the index again".
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+53. **Claude, a 100+ question chat** (`38aa0886`): from the bottom, after a reload, Navigate to Q1, then an answer
+    bookmark to A70: each lands in one click, no toast.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+
+If a step fails, the console's `[ACN] history:` lines and, with `localStorage.acnJumpDebug = '1'` and a reload, the
+`[ACN jump]` lines (`EXIT=…`) say what happened.
+
+---
+
 ## Template for the next PR's section
 
 ```

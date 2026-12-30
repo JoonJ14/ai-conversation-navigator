@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Conversation Navigator
 // @namespace    http://tampermonkey.net/
-// @version      12.23
+// @version      12.24
 // @description  Orbital navigation interface for AI chat platforms — Claude, ChatGPT, Grok, Gemini, Bolt, Lovable, Replit, V0, Base44, Emergent, Perplexity, and Firebase Studio
 // @match        https://claude.ai/*
 // @match        https://chatgpt.com/*
@@ -51,7 +51,7 @@
     // ============================================================
     // VERSION
     // ============================================================
-    var ACN_VERSION = '12.23';
+    var ACN_VERSION = '12.24';
 
     // ============================================================
     // i18n — internationalization string table
@@ -2318,6 +2318,9 @@
                 // Retained because it predicts whether this entry RENDERS A ROW, which is
                 // what makes dataIndex -> path index resolvable. See ciEntryRenders().
                 stopReason: path[p].stop_reason || null,
+                // An answer entry with no content blocks right after another answer is drawn in that answer's
+                // row (v12.24, DEC-076); ciBuildRenderable marks it.
+                noContent: !(path[p].content && path[p].content.length),
                 // Extended thinking is invisible to DOM scraping but consumes real
                 // context. content[] exposes it directly, which beats the old
                 // "count [aria-expanded] blocks x 600 tokens" heuristic — and that
@@ -5546,19 +5549,28 @@
     //
     // Note it keys on the ABSENCE of stop_reason, not on any particular value —
     // "end_turn" and "stop_sequence" both render.
+    // An entry renders a row of its own unless it is an answer without a stop_reason (interrupted), or an
+    // answer entry drawn in the previous answer's row (inPrevRow, v12.24, DEC-076).
     function ciEntryRenders(entry) {
-        return !(entry && entry.sender === 'assistant' && !entry.stopReason);
+        return !(entry && entry.sender === 'assistant' && (!entry.stopReason || entry.inPrevRow));
     }
 
     function ciBuildRenderable() {
         _ciRenderable = [];
         if (!_ciFullPath) return;
         for (var i = 0; i < _ciFullPath.length; i++) {
-            if (ciEntryRenders(_ciFullPath[i])) _ciRenderable.push(i);
+            var e = _ciFullPath[i], prev = i > 0 ? _ciFullPath[i - 1] : null;
+            // A completed answer entry with no content blocks right after an answer that has a row of its own
+            // is drawn in that row (v12.24, DEC-076; measured live, Chrome + Tampermonkey, 2026-12-30: chat
+            // 146d65d2 124 rows for 126 entries, 6e1441cf 496 for 515, 21 of 21 such entries). Counted as a row
+            // of its own, every row past it was one off: the pairs disagreed across it, the settle loop ended
+            // nudge-cap (146d65d2 A19, 6e1441cf A100), and the predicate never held on such a chat.
+            e.inPrevRow = !!(e.sender === 'assistant' && e.stopReason && e.noContent && prev &&
+                             prev.sender === 'assistant' && prev.stopReason && !prev.inPrevRow);
+            if (ciEntryRenders(e)) _ciRenderable.push(i);
         }
         _ciPredicateWarned = false;
         _ciRowsAtBuild = null;   // re-measured by the next scan for THIS generation
-        _ciRowsAtLoad = null;    // the same first count, never lifted (v12.23, _bmRowValid)
         _ciHistoryStartRows = null;
     }
 
@@ -5590,7 +5602,7 @@
         var total = ciTotalRows();
         if (!total) return;
         if (_ciRowsAtBuild === null) _ciRowsAtBuild = total;
-        if (_ciRowsAtLoad === null) _ciRowsAtLoad = total;
+        if (ciHistoryMarker()) _ciSawMarker = true;
         if (_ciPredicateWarned) {
             // Claude's paged history (v12.23, DEC-075): the count taken at load was the first
             // page's, not a predicate failure. Once every row is in and the newest keyed question
@@ -5636,7 +5648,9 @@
     // v12.22 called Q1 found at row 0 (path 248) and refused a middle target it could not reach.
     // A jump therefore pages the history in first (ciJumpToFullPathIndex).
     var _ciHistoryStartRows = null;   // the row count at which the pager saw the chat's start
-    var _ciRowsAtLoad = null;         // the first row count measured for this index generation
+    // Claude's paged page was seen in this conversation (v12.24): from then on a stored row without a stamp is
+    // never read, the marker gone or not. Only a conversation switch resets it.
+    var _ciSawMarker = false;
     var CI_PAGE_IN_POLL_MS   = 50;
     var CI_PAGE_IN_IDLE_MS   = 300;   // the marker says "nothing left" this long: the start is in
     var CI_PAGE_IN_STALL_MS  = 4000;  // no page arrives this long (measured: 0.2-0.9 s each): stop
@@ -5679,9 +5693,10 @@
         if (!_ciRenderable || total !== _ciRenderable.length) return false;
         var rows = ciMountedRows();
         for (var i = rows.length - 1; i >= 0; i--) {
-            if (!rows[i].isUser) continue;
+            // An attachment-only question too (v12.24): the mounted questions can all be those.
+            if (!rows[i].isUser && !_ciRowIsBare(rows[i].el)) continue;
             var p = ciRowIdPath(rows[i].el);
-            if (p === null || p < 0) continue;
+            if (p === null || p < 0 || _ciFullPath[p].sender !== 'human') continue;
             return _ciRenderable[rows[i].dataIndex] === p;
         }
         return false;
@@ -5904,6 +5919,17 @@
         return rowEl.querySelector('[data-testid="user-message"]') ? 'human' : 'assistant';
     }
 
+    // A row with neither a user-message node nor an answer node: Claude's attachment-only question (v12.24,
+    // DEC-076). Its one data-turn-key is its own uuid, as any question row's (measured live, Chrome +
+    // Tampermonkey, chat 146d65d2, 2026-12-30: 23 of 23 such rows, none with text), so it has the question's
+    // identity, and is a pair for the settle loop; ciRowIdPath accepts its key only for a question without
+    // text (a key naming one with text is a stale or foreign key, Codex Tier 3 round 5). ciRowSender reads it
+    // as an answer (no user-message node).
+    function _ciRowIsBare(rowEl) {
+        return !!rowEl && rowEl.getAttribute('data-perf-row') !== 'assistant' &&
+               !rowEl.querySelector('[data-testid="user-message"]') && !ciAnswerNodeInRow(rowEl);
+    }
+
     // The path index the row's id names; -1 when the id is not on the fetched path (the page is
     // ahead of the index); null when the row has no usable id, or the entry its id names has the
     // other sender.
@@ -5918,7 +5944,8 @@
         }
         if (!Object.prototype.hasOwnProperty.call(_ciUuidPathMemo.map, k)) return -1;
         var p = _ciUuidPathMemo.map[k];
-        if (_ciFullPath[p].sender !== ciRowSender(rowEl)) {
+        if (_ciFullPath[p].sender !== ciRowSender(rowEl) && !(_ciFullPath[p].sender === 'human' && _ciRowIsBare(rowEl) &&
+                                                          _ciFullPath[p].textSource !== 'content')) {
             _ciNoteKeyFallback(rowEl, 'it names a message of the other sender');
             return null;
         }
@@ -5981,6 +6008,10 @@
         if (ciRowSender(rowObj.el) === 'human') {
             var idp = ciRowIdPathChecked(rowObj.el, rowObj.dataIndex);
             if (idp !== null) return idp >= 0 ? idp : null;
+        } else if (_ciRowIsBare(rowObj.el)) {
+            // An attachment-only question (v12.24): its id, when it names a question; otherwise as before.
+            var idq = ciRowIdPathChecked(rowObj.el, rowObj.dataIndex);
+            if (idq !== null && idq >= 0 && _ciFullPath[idq].sender === 'human') return idq;
         }
         var isUser = rowObj.isUser;
         var inner = isUser
@@ -6077,7 +6108,13 @@
         // bracketing is structurally impossible (nothing exists below the first
         // question) — could never resolve at all: the hostile fixture's chip Q1
         // regressed the moment one-sided became unconditionally inexact.
-        if (meta) meta.exact = (Math.abs(near.p - P) === 1);
+        //
+        // v12.24 (DEC-076): a gap holding only entries drawn in the previous answer's row is adjacent the same
+        // way: those entries are known from the payload and take no row (live, 6e1441cf: A58-shaped targets, a
+        // merged row between the answer and the next question, never resolved).
+        var gapLo = Math.min(near.p, P), gapHi = Math.max(near.p, P), merged = true, g;
+        for (g = gapLo + 1; g < gapHi; g++) if (!_ciFullPath[g].inPrevRow) { merged = false; break; }
+        if (meta) meta.exact = merged;
         if (near.p < P)  return P - off - stepsBetween(near.p, P);
         return P - off + stepsBetween(P, near.p);
     }
@@ -6718,9 +6755,10 @@
         if (!_ciRenderable) return null;   // the paged page before the index: not known
         var rows = ciMountedRows();
         for (var i = rows.length - 1; i >= 0; i--) {
-            if (!rows[i].isUser) continue;
+            // An attachment-only question too (v12.24): the pinned tail can hold only those.
+            if (!rows[i].isUser && !_ciRowIsBare(rows[i].el)) continue;
             var p = ciRowIdPath(rows[i].el);
-            if (p === null || p < 0) continue;
+            if (p === null || p < 0 || _ciFullPath[p].sender !== 'human') continue;
             var rp = _ciRenderable.indexOf(p);
             if (rp < 0) continue;
             var sh = rp - rows[i].dataIndex;
@@ -6737,12 +6775,14 @@
     // text while its id changes.
     var _ciQMatchMemo = { gen: -1, rows: {} };
     function _ciQuestionPathNow(row) {
-        if (!row || !row.isUser) return null;
+        // An attachment-only question (v12.24) has no text: its own key names it (ciMatchRowToPath).
+        var bare = !!row && !row.isUser && _ciRowIsBare(row.el);
+        if (!row || (!row.isUser && !bare)) return null;
         // A row past the snapshot shows a question the index does not hold: a just-sent prompt
         // repeating an older one matches the OLD entry, which would place the answer above it.
         if (row.dataIndex >= _ciSnapshotRows()) return null;
-        var inner = row.el.querySelector('[data-testid="user-message"]');
-        var text = inner ? _readMessageText(inner) : '';
+        var inner = bare ? null : row.el.querySelector('[data-testid="user-message"]');
+        var text = bare ? '\u0001bare' : (inner ? _readMessageText(inner) : '');
         if (!text) return null;
         if (_ciQMatchMemo.gen !== _ciIndexGen) _ciQMatchMemo = { gen: _ciIndexGen, rows: {} };
         var key = String(row.dataIndex), memo = _ciQMatchMemo.rows[key], p;
@@ -6761,19 +6801,27 @@
     // The one answer that renders between question qp and the next question, or null when
     // there is none or more than one entry there (an interrupted generation beside the answer:
     // picking one would rest on the stop_reason predicate, which may only ever refuse).
+    // An entry drawn in the previous answer's row (v12.24) is no entry of its own here: the row shows the answer
+    // before it, so a question's answer with such an entry after it is still its sole answer.
     function _ciSoleAnswerAfter(qp) {
-        var k = qp + 1;
-        while (k < _ciFullPath.length && _ciFullPath[k].sender !== 'human') k++;
-        if (k - qp !== 2) return null;
-        var e = _ciFullPath[qp + 1];
-        return (e.sender === 'assistant' && ciEntryRenders(e)) ? qp + 1 : null;
+        var k = qp + 1, one = -1, n = 0;
+        for (; k < _ciFullPath.length && _ciFullPath[k].sender !== 'human'; k++) {
+            if (_ciFullPath[k].inPrevRow) continue;
+            n++; one = k;
+        }
+        if (n !== 1) return null;
+        var e = _ciFullPath[one];
+        return (e.sender === 'assistant' && ciEntryRenders(e)) ? one : null;
     }
     function _ciSoleAnswerBefore(hp) {
-        var j = hp - 1;
-        while (j >= 0 && _ciFullPath[j].sender !== 'human') j--;
-        if (hp - j !== 2) return null;
-        var e = _ciFullPath[hp - 1];
-        return (e.sender === 'assistant' && ciEntryRenders(e)) ? hp - 1 : null;
+        var j = hp - 1, one = -1, n = 0;
+        for (; j >= 0 && _ciFullPath[j].sender !== 'human'; j--) {
+            if (_ciFullPath[j].inPrevRow) continue;
+            n++; one = j;
+        }
+        if (n !== 1) return null;
+        var e = _ciFullPath[one];
+        return (e.sender === 'assistant' && ciEntryRenders(e)) ? one : null;
     }
 
     // Every mounted answer row, and the path entry it shows where that is proven:
@@ -7525,6 +7573,7 @@
         _ciTextToUuid     = null;
         _ciModel          = null;
         _ciQMatchMemo     = { gen: -1, rows: {} };   // question texts of the conversation left behind
+        _ciUuidPathMemo   = { gen: -1, path: null, map: null };   // and its uuids (v12.24)
         _bmRefreshFor     = null;   // a bookmark's refetch request belongs to the conversation it was made in
         _bmProveSeen      = '';     // and the proof gate's copy of the stored bookmarks with it
         _bmProveRaw       = null;
@@ -7541,7 +7590,7 @@
         // into the wrong conversation.
         _ciRenderable     = null;
         _ciHistoryStartRows = null;
-        _ciRowsAtLoad     = null;
+        _ciSawMarker      = false;  // v12.24: the paged page belongs to the conversation left behind
         _ciAnchorTotal    = null;
         ciResetAnchors();
         // Conversation-scoped runtime state must not leak across a switch
@@ -12042,8 +12091,16 @@
             var liveByPath = {};
             var liveExtra  = [];
             var liveRows   = ciMountedRows();
+            // The snapshot's rows as the page numbers them (v12.24, GitHub Codex on PR #120): _ciSnapshotRows (the
+            // paged page's own numbering; merged answer entries take no row), plus the snapshot's last entry when
+            // it is an answer still being written, which the page draws though no stop_reason says so. Counted by
+            // _ciRenderable.length alone, that answer's row read as one past the snapshot and was listed twice.
+            var snapRows = _ciSnapshotRows();
+            var snapTail = _ciFullPath[_ciFullPath.length - 1], tailRow = -1;
+            if (snapTail && snapTail.sender === 'assistant' && !snapTail.stopReason) tailRow = snapRows++;
             for (var lr = 0; lr < liveRows.length; lr++) {
-                if (liveRows[lr].isUser) continue;
+                // An attachment-only question's row is no answer (v12.24, Tier 3 round 4).
+                if (liveRows[lr].isUser || _ciRowIsBare(liveRows[lr].el)) continue;
                 var lNode = ciMessageNodeWithin(liveRows[lr].el);
                 if (!lNode) continue;
                 var lPath = ciResolvePathForRowStrict(liveRows[lr].dataIndex);
@@ -12053,7 +12110,10 @@
                 // as extra listed them twice, misnumbered, with the duplicate carrying no
                 // uuid (Codex). Only rows PROVEN beyond the snapshot qualify.
                 if (lPath !== null) liveByPath[lPath] = lNode;
-                else if (_ciRenderable && liveRows[lr].dataIndex >= _ciRenderable.length) {
+                // That answer's own row, unmeasured (a short one cannot anchor): its fresh text is the tail entry's
+                // (GitHub Codex on PR #120, its second finding).
+                else if (liveRows[lr].dataIndex === tailRow) liveByPath[_ciFullPath.length - 1] = lNode;
+                else if (_ciRenderable && liveRows[lr].dataIndex >= snapRows) {
                     liveExtra.push(lNode);
                 }
             }
@@ -13086,6 +13146,9 @@
                 for (j = 0; j < _ciFullPath.length; j++) {
                     if (_ciFullPath[j].sender !== sender) continue;
                     if (_ciFullPath[j].uuid === uuid) { p = j; break; }
+                    // An entry drawn in the previous answer's row (v12.24) is counted in neither form: counted in
+                    // one, the two forms widen and an answer can take another's ordinal (Codex Tier 3 round 5).
+                    if (_ciFullPath[j].inPrevRow) continue;
                     ordAll++;
                     if (ciEntryRenders(_ciFullPath[j])) ordRen++;
                 }
@@ -13415,7 +13478,8 @@
             map = map || ciAnswerMap();
             // What a proof reads: the rows, their places, their texts (one still being written may
             // reach its stored hash later), and the stored records.
-            var key = _ciIndexGen + ':', r, k;
+            // The marker and the shift decide which stored rows are read (_bmRowValid, v12.24): part of the key.
+            var key = _ciIndexGen + ':' + (ciHistoryMarker() ? 1 : 0) + ':' + ciRowShift() + ':', r, k;
             for (r = 0; r < map.rows.length; r++) {
                 key += map.rows[r].dataIndex + '=' + map.pathOf[map.rows[r].dataIndex] + '#' +
                        contentHash(_readAIText(map.rows[r].node), -1) + ',';
@@ -13528,7 +13592,9 @@
         }
     }
     function _bmProveQuestionsNow() {
-        var rows = ciMountedRows(), cand = {}, key = _ciIndexGen + ':', changed = false, r;
+        // The marker and the shift decide which stored rows are read (_bmRowValid, v12.24): part of the key.
+        var rows = ciMountedRows(), cand = {}, changed = false, r;
+        var key = _ciIndexGen + ':' + (ciHistoryMarker() ? 1 : 0) + ':' + ciRowShift() + ':';
         for (r = 0; r < rows.length; r++) {
             var node = rows[r].el.querySelector('[data-testid="user-message"]');
             var p = node ? ciRowIdPathChecked(rows[r].el, rows[r].dataIndex) : null;
@@ -13601,8 +13667,12 @@
             if (b.entityType !== 'ai-msg' || b.msgUuid || typeof b.pendingRow !== 'number' || b.pendingRow < 0) return false;
             // Claude's paged page (v12.23): the stored row plus the messages before row 0 then is its
             // place in the whole history; past the snapshot's last row, the index does not hold it yet.
+            // Without the marker its stamp cannot be read, so it asks for nothing (v12.24, Tier 3 round 5).
+            if (typeof b.pendingShift === 'number' && !ciHistoryMarker()) return false;
             if (typeof b.pendingShift === 'number' && ciHistoryMarker()) {
-                return b.pendingShift >= 0 && b.pendingRow + b.pendingShift >= _ciRenderable.length;
+                // A v12.23 stamp counted the entries drawn in the previous answer's row too (v12.24).
+                return b.pendingShift >= 0 &&
+                       b.pendingRow + b.pendingShift >= _ciRenderable.length + (b.pendingShiftRows ? 0 : _ciMergedCount());
             }
             return b.pendingRow >= bound;
         });
@@ -13650,16 +13720,31 @@
     // it (made before v12.23, or off the paged page) is read as before.
     function _bmRowValid(b) {
         if (!b) return true;
-        if (!ciHistoryMarker()) return true;
-        if (typeof b.pendingShift !== 'number') {
-            // Made before v12.23 (no stamp): read only where v12.22 itself placed a row, below the first
-            // row count of the load. Its wider boundary on the paged page would otherwise reach rows v12.22
-            // never read a stored row at, where a twin answer can now sit (Codex Tier 3 round 5).
-            return typeof b.pendingRow === 'number' && _ciRowsAtLoad !== null && b.pendingRow < _ciRowsAtLoad;
-        }
+        var paged = !!ciHistoryMarker();
+        if (paged) _ciSawMarker = true;
+        // A record stamped on the paged page is read only there: without the marker its stamp cannot be checked
+        // (v12.24, Codex Tier 3 round 4).
+        if (!paged && typeof b.pendingShift === 'number') return false;
+        // Made before v12.23 or off the paged page (no stamp): its row is in a numbering nothing records. Read as
+        // before only where Claude never paged in this conversation; on the paged page, never (v12.24, Codex Tier 3
+        // rounds 3-5: every rule that read it there, the load's first count, its shift, let a page of older
+        // history, a reload or an index rebuild put another message at its row). Its card stays "A#?"; a new
+        // flag on the answer makes a stamped record.
+        if (typeof b.pendingShift !== 'number') return !_ciSawMarker;
         if (b.pendingShift < 0) return false;
+        // A v12.23 stamp counted the entries drawn in the previous answer's row too (v12.24, DEC-076), and the
+        // count grew as such entries appeared above the newest question, so it could match again at another
+        // place (Codex Tier 3 rounds 2 and 3): read only on a chat that has none.
+        if (!b.pendingShiftRows && _ciMergedCount() > 0) return false;
         var sh = ciRowShift();
         return sh !== null && sh === b.pendingShift;
+    }
+
+    // Entries on the path drawn in the previous answer's row (v12.24, DEC-076).
+    function _ciMergedCount() {
+        var n = 0;
+        for (var j = 0; _ciFullPath && j < _ciFullPath.length; j++) if (_ciFullPath[j].inPrevRow) n++;
+        return n;
     }
     // For a flag only: a record made before the index could say how many messages lay before row 0
     // (-1) still stands for its flag while that is still not known, so a second click removes it
@@ -13759,7 +13844,9 @@
                 // was taken (_bmRowValid); -1 when that was not known (no index yet). Off the paged
                 // page there is none, and a record is read as before.
                 pendingShift:   (!isUuid && ciIsClaudeChat() && ciHistoryMarker())
-                                    ? (function (sh) { return sh === null ? -1 : sh; }(ciRowShift())) : undefined
+                                    ? (function (sh) { return sh === null ? -1 : sh; }(ciRowShift())) : undefined,
+                // In the rows the page draws (v12.24, DEC-076); a stamp without it is v12.23's count.
+                pendingShiftRows: (!isUuid && ciIsClaudeChat() && ciHistoryMarker()) ? true : undefined
             };
             // Refused when the stored bookmarks cannot be read: acnRefuseWrite has said so, and
             // the flag must not claim a bookmark that was not saved.

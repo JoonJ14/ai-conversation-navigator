@@ -74,8 +74,8 @@ const MUTANTS = [
       edits: [['            var mark = row !== undefined ? _bmAnswerKey(id, row) : id;', '            var mark = id;']] },
     { id: 'M14', what: 'no identity check at click time (a recycled node acts for the answer it showed before)',
       runs: 'R6', expect: ['A29', 'A31'],
-      edits: [['            if (answerKey !== null && _bmAnswerKeyNow(entityEl) !== answerKey) {',
-               '            if (false) {']] },
+      edits: [['            if ((answerKey !== null && _bmAnswerKeyNow(entityEl) !== answerKey) ||',
+               '            if ((false) ||']] },
     { id: 'M15', what: 'an unplaced flag matches a hash record with no row',
       runs: 'R6', expect: ['A32'],
       edits: [['            return !b.msgUuid && b.contentHash === entityId && b.pendingRow === rowIdx && _bmRowValidForFlag(b);',
@@ -83,9 +83,9 @@ const MUTANTS = [
                '                   !(typeof b.pendingRow === \'number\' && b.pendingRow >= 0 && b.pendingRow !== rowIdx);']] },
     { id: 'M16', what: 'a record bound only by inference counts as the original, so the proven record is removed',
       runs: 'R3', expect: ['A14'],
-      edits: [["                    else if (l[i].entityType === 'ai-msg' && l[i].msgUuid === uuid &&\n" +
+      edits: [["                    else if (l[i].entityType === type && l[i].msgUuid === uuid &&\n" +
                "                             !(l[i].boundBy === 'inference' && l[i].legacyHash)) other = true;",
-               "                    else if (l[i].entityType === 'ai-msg' && l[i].msgUuid === uuid) other = true;"]] },
+               "                    else if (l[i].entityType === type && l[i].msgUuid === uuid) other = true;"]] },
     { id: 'M17', what: 'the proof pass ignores what is stored (another tab\'s record waits for the screen to change)',
       runs: 'R3', expect: ['A33'],
       edits: [['            if (key === _bmProveSeen && raw === _bmProveRaw) return;',

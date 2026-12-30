@@ -1319,11 +1319,23 @@ review record. Updated 2026-12-29:
   working from `docs/acceptance-checklist.md` (seeded from PRs #88, #90, #92 and #93; each PR appends its steps).
   Until then a version's "owed" line below is expected, not an open problem; waivers are still recorded above. An
   optional 5-minute Safari smoke check after each merge is recorded under its version as "Safari smoke check".
+- **v12.24 (PR #120, a waiver by design, DEC-062; Claude's merged answer rows, DEC-076).** Owner acceptance on Safari +
+  Userscripts, Chrome + Tampermonkey and Firefox + Tampermonkey: **owed**, in the consolidated pass
+  (`docs/acceptance-checklist.md`, steps 51-53), nothing reported. Safari smoke check: owed. **The owner's report that
+  started it** (2026-12-30, Safari + Userscripts, v12.23, a 61-question chat): Q1-Q3 landed; the answer bookmark to A19
+  moved a little and failed.
+  - **The agent's live checks, not acceptance** (the owner's Chrome profile, Chrome + Tampermonkey, a visible tab,
+    2026-12-30): v12.23 ended A19 `nudge-cap` on `146d65d2`. The round-4 build (`d00573c`) landed, each from the bottom
+    with no toast: A19 (a fresh load), A20 (between two attachment-only questions) and A31 on `146d65d2`; A100 (a fresh
+    load), A240 and Q1 on `6e1441cf` (248 questions), with "all 496 rows loaded; the rows line up with the index
+    again"; Q1 (a fresh load) and A70 on `38aa0886`. `c66dc3e`: A19 and A20 on `146d65d2`, A100 and Q1 on `6e1441cf`,
+    the same. The final head (`402fd07`): A19 from a fresh load, and Search on `146d65d2` (no result twice, an answer
+    result landing) (CHANGELOG 12.24). Safari and Firefox: not checked live.
 - **v12.23 (PR #119, a waiver by design, DEC-062; Claude's paged history, DEC-075; Opus 5.6 and Sonnet 5.6 in the
   meter, DEC-074).** Owner acceptance on Safari + Userscripts, Chrome + Tampermonkey and Firefox + Tampermonkey:
   **owed**, in the consolidated pass (`docs/acceptance-checklist.md`, steps 46-50), nothing reported. Safari smoke
   check: owed. **The owner's report that started it** (2026-12-29): jumps stopped landing in a Claude chat that had
-  grown by 5 to 10 messages; the browser and the chat not named.
+  grown by 5 to 10 messages; the chat not named; the browser Firefox, by the owner's recollection afterwards.
   - **The agent's live A/B, not acceptance** (the owner's Chrome profile, Chrome + Tampermonkey, a visible tab,
     2026-12-29, chat `3d7b6dc1`): v12.22 landed Q1 on the wrong message and toasted Q70, A1 and A70, 3 of 3 each; the
     final build `058785e` landed 32 of 32 jumps in one click with no toast. The meter on an Opus 5.6 chat (`165b2f2c`):
@@ -12496,3 +12508,70 @@ answer bookmark to A1, toasted 3 of 3 and the view went back. An answer loaded a
 mock's `pagedHistory` mode built from the live measurement and the chat's own row heights
 (`probes/fixtures/claude-row-heights-3d7b6dc1.json`). Every fix has a check that fails without it (the mutants in the
 commit messages).
+
+---
+
+## DEC-076: Claude Draws an Empty Second Answer Entry in the First Answer's Row, and Navi Counts Rows the Same Way; an Answer's Key Is Not Trusted (2026-12-30)
+
+**Date:** 2026-12-30 | **Stage:** v12.24 | **Layer:** 4 (a row number is not a path entry) with Layer 1 (attachment-only
+question rows; DOM-REFERENCE, "December 2026")
+
+### What the page does
+Measured live (Chrome + Tampermonkey, the owner's profile, a visible tab, 2026-12-30): some questions carry a second
+answer entry on the path, completed and with no content blocks, which the page draws in the first answer's row
+(`146d65d2` 124 rows for 126 entries, `6e1441cf` 496 for 515; 21 of 21). An attachment-only question's row has no
+user-message node and carries its own uuid as its one key (`146d65d2`, 23 of 23).
+
+### What it broke (v12.23, measured)
+The render predicate counted the second entry as a row: every row past it was one off, the pairs in view disagreed, and
+answer jumps ended `nudge-cap` (`146d65d2` A19; `6e1441cf` A100); answers with a second entry were never a sole answer
+("A#?"); and the predicate never held on such a chat. An attachment-only question gave no pair, so a landing next to it
+had nothing to re-locate its target by.
+
+### Decision
+- **Rows as the page draws them.** `ciBuildRenderable` marks such an entry `inPrevRow` and `ciEntryRenders` gives it no
+  row; `_ciSoleAnswerAfter`/`Before` count only entries with a row; `ciResolveFromPairs`' adjacency carve-out extends to
+  a gap of `inPrevRow` entries only (known from the payload, they take no row). Only the measured shape merges: a
+  second entry with content, or a chain of three, keeps its own row as before (ROADMAP 42).
+- **An attachment-only question row is identified by its own key** (`_ciRowIsBare` in `ciRowIdPath` and
+  `ciMatchRowToPath`), when the key names a question without text (live, all 23 have none; a key naming one with text
+  is stale or foreign, Codex round 5): the same trust as any question's key (DEC-054).
+- **An attachment-only question counts as a neighbour** too (`_ciQuestionPathNow`, `ciRowShift`), so an answer
+  between two of them is placed (live: `146d65d2` A20).
+- **Stored rows' stamps in drawn rows** (`pendingShiftRows` on new records). A v12.23 stamp counted the merged entries,
+  and the count grew as they appeared above the newest question, so it could match again elsewhere (Codex round 2): it
+  is read only on a chat without them. A record with no stamp (made before v12.23) is never read once Claude's paged
+  page has been seen in the conversation (`_ciSawMarker`): its row is in a numbering nothing records, and each rule
+  that read it there (the load's first count, then the rows held back at load) had a hole (Codex rounds 3-5: a page of
+  older history, an index rebuild, a reload with an appended turn; v12.23 had the first for ordinary answers, PJ25). Its
+  card stays "A#?"; a new flag makes a stamped record. A stamped record is never read without the history marker
+  (round 4, PJ27).
+- **The pre-v12.0 harvest counts a merged entry in neither ordinal** (round 5), so merged entries add no new collision
+  between its two ordinal forms.
+
+### Alternatives considered
+- **An offset rule for merged rows in the pairs alone:** the loop landed, the landing's re-locator did not. Reverted.
+- **Trust the answer row's key** (its question's uuid plus `-hub-reply`) to find and place answers: built (v12.24's
+  first commits) and landed every case tried live, but Codex rounds 1-3 found 8 CRITICALs in ways around its guards
+  against a key that names another answer (sparse neighbours, attachment-only neighbours, stale anchors, anchor
+  ranges), and the live A100 failure showed the row model was still wrong underneath. Removed: the row model fixes the
+  cause, and a key cannot be checked without a second identity (ROADMAP 37, 41).
+- **`data-of`** (the answer's own uuid on an element in its row): one row read; logged (ROADMAP 41).
+
+### Gates
+`probes/check-claude-paged-jump.js`: PJ16 (five answer bookmarks over two merged rows, the question after each target
+attachment-only), PJ17 (a merged answer's flag saves its uuid), PJ21 (the stamp in drawn rows), PJ24 (the rows line
+up), PJ25 (a record with no stamp is not proven at its row after a page-in); v12.23 fails all five. PJ27-PJ29 (round
+4): a stamped record without the marker, an answer between two attachment-only questions, only those near a pinned tail;
+the round-3 build fails all three. Mutants: without `inPrevRow` PJ16, PJ17, PJ24 fail; without the sole-answer change
+PJ17; without the exactness change PJ16; without the attachment-only identity PJ16; without the load-numbering rule PJ25;
+without `pendingShiftRows` PJ21; without the marker rule PJ27; without attachment-only neighbours PJ28 and PJ29;
+without the v12.23-stamp rule PJ26; without the attachment-only text rule PJ30; without the no-stamp rule PJ15 and PJ25.
+PJ31 and PJ32 (GitHub Codex on PR #120): Search lists an answer still being written once, not twice (`c66dc3e` listed it
+twice: Search's own boundary was `_ciRenderable.length`; it now uses `_ciSnapshotRows` plus that answer), and reads that
+answer's fresh text from its row (`6991d2b` found nothing for a row too short to anchor). Guards: PJ18-PJ20 and
+PJ22 (an answer row showing another answer's key is never placed or landed as that answer), PJ23 (merged rows as dense
+as live), PJ26. Not gated (reasoned from the code): the `data-perf-row` refusal,
+`ciRowsMatchSnapshot`'s attachment-only questions, the legacy ordinal change, the proof caches' keys and the refetch
+check. Codex round 5 was the cap: its fixes were reviewed by no local round. The live A100 failure is not reproduced by the mock (its row heights are another chat's); the live
+check is its gate.

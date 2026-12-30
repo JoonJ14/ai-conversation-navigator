@@ -30,7 +30,7 @@ This document tracks features and platform expansions we're considering but have
 
 ---
 
-## Current Status: v12.23 (PR #119, 2026-12-29; Claude: jumps on the paged history, the meter knows Opus 5.6 and Sonnet 5.6, DEC-074 and DEC-075); v12.22 MERGED (PR #113, 2026-12-02; Claude: Fable 5.2's 1M window in the meter, found by the owner's Safari smoke check of v12.21); v12.21 MERGED (PR #111, `597385d`, 2026-12-01; Grok's questions on its new chat markup, the live test pipeline's second fix end to end); v12.20 MERGED (PR #108, `f03cb12`, 2026-11-29; Perplexity `/session/` bookmarks, its first); the live test pipeline: item E part 1 done (29 new live checks), the loops switched on and the owner starting the daily session (2026-12-12/13; CHANGELOG's December entry, DEC-067 to DEC-073), next the lab's code-fix loop change (its live fix check starting by itself), with item E part 2 waiting for the long chats — the CI rebuild MERGED (PR #95, `d3f3d16`, 2026-11-12; `ci-ok` the one required check, DEC-064); v12.19 MERGED (PR #94, `b0fee35`; Gemini's full question list on open); v12.18 MERGED (PR #93, `ab7ea21`); v12.17 MERGED (PR #92); v12.16 MERGED (PR #90); now: the live test system (DEC-065, item 5) — Experiment 1 complete 2026-11-19 (40/40 page loads accepted, no stop rule), waiting for the owner's plan for the rest of the pipeline; then Grok — owner acceptance: one consolidated pass at about v12.20 (DEC-062); live confirmation status: DEC-031
+## Current Status: v12.24 (PR #120, 2026-12-30; Claude: answer bookmarks land in long chats, rows counted as the page draws them, DEC-076); v12.23 MERGED (PR #119, `e74a799`, 2026-12-29; Claude: jumps on the paged history, the meter knows Opus 5.6 and Sonnet 5.6, DEC-074 and DEC-075); v12.22 MERGED (PR #113, 2026-12-02; Claude: Fable 5.2's 1M window in the meter, found by the owner's Safari smoke check of v12.21); v12.21 MERGED (PR #111, `597385d`, 2026-12-01; Grok's questions on its new chat markup, the live test pipeline's second fix end to end); v12.20 MERGED (PR #108, `f03cb12`, 2026-11-29; Perplexity `/session/` bookmarks, its first); the live test pipeline: item E part 1 done (29 new live checks), the loops switched on and the owner starting the daily session (2026-12-12/13; CHANGELOG's December entry, DEC-067 to DEC-073), next the lab's code-fix loop change (its live fix check starting by itself), with item E part 2 waiting for the long chats — the CI rebuild MERGED (PR #95, `d3f3d16`, 2026-11-12; `ci-ok` the one required check, DEC-064); v12.19 MERGED (PR #94, `b0fee35`; Gemini's full question list on open); v12.18 MERGED (PR #93, `ab7ea21`); v12.17 MERGED (PR #92); v12.16 MERGED (PR #90); now: the live test system (DEC-065, item 5) — Experiment 1 complete 2026-11-19 (40/40 page loads accepted, no stop rule), waiting for the owner's plan for the rest of the pipeline; then Grok — owner acceptance: one consolidated pass at about v12.20 (DEC-062); live confirmation status: DEC-031
 
 **v12.19 (PR #94, merged 2026-11-08 as `b0fee35` before acceptance, a waiver by design, DEC-062; DEC-058's addendum
 PR, from the owner's spec of 2026-11-05, `docs/specs/v12.19-spec.md`; DEC-063).** Gemini's full question list on open
@@ -1912,9 +1912,32 @@ All platform-specific data is consolidated into a single `PLATFORMS` registry. A
     predicate lift (it overlaps the shift boundary). The mock's `pagedHistory` with `first` below `tailRows`, and its
     no-marker load button, are unmodelled edges.
 37. **Claude: place answers by their new key (v12.23).** An answer row's `data-turn-key` is its question's uuid plus
-    `-hub-reply` (measured on one chat); parsing it would place an answer with no adjacent question mounted.
+    `-hub-reply` (measured on four chats since); parsing it would place an answer with no adjacent question mounted.
+    **Tried in v12.24 and removed (DEC-076):** three review rounds found ways around every guard on a key that names
+    another answer; the row model now places those answers without it. Revisit only with a second identity to check
+    the key against (item 41).
 38. **Claude: Sonnet's window for accounts that are not combined (v12.23, DEC-074).** Both Sonnets read 500K; an account
     that is not combined has 1M. Nothing Navi reads says which; revisit if a field appears.
+39. **Claude: a jump to the merged SECOND answer entry (v12.24, DEC-076).** It renders no row of its own (live it is
+    empty, so a Search hit on it is unlikely); its jump fails visibly. Landing on the row it is drawn in would resolve it.
+40. **Claude: an answer jump accepts a landing on an unplaced row (v12.23's design, seen in v12.24's review).**
+    `_bmJumpToAnswer`'s post-landing check refuses only a row placed on another entry.
+41. **Claude: `data-of` as an answer's own id (v12.24, DOM-REFERENCE).** An element in the answer row carries the
+    answer's uuid (one row measured); unused. It would let the question key of item 37 be checked.
+42. **Claude: the merge rule covers empty second entries only (v12.24, DEC-076).** A second entry with content, or a
+    chain of three, keeps a row of its own as v12.23 counted; neither shape was seen live.
+43. **Claude: Search's rows past the snapshot at the new row boundary (v12.24, Tier 3 round 4).** **Done in v12.24**
+    (GitHub Codex on PR #120 raised the first case): Search reads the snapshot's rows from `_ciSnapshotRows` plus an
+    answer still being written, ties that answer's row to it for its fresh text, and skips attachment-only questions
+    (PJ31 and PJ32 gate the first; the second is reasoned).
+44. **Claude: a lit flag after the history marker disappears mid-session (v12.24, Tier 3 round 5).** Its stamped record
+    is no longer read, but the flag stays lit until the next redraw, and a click then adds a second record. Needs the
+    marker to vanish while the chat is open; not seen live.
+45. **Claude: a record from before v12.23 left unplaced on the paged page stays "A#?" (v12.24, DEC-076).** Its row
+    cannot be read safely there; flagging the answer again makes a stamped record (delete the old card).
+46. **`check-gm-storage` G6 fails under load (seen 2026-12-30, v12.24's final run).** With four probe lanes in parallel it
+    failed on Chromium and Firefox (two writes of one key landing out of order, the stub finishing the first last); alone
+    it passed 2 of 2 on each, and on v12.23. A timing check; its stub's delays could be made independent of load.
 
 ---
 
