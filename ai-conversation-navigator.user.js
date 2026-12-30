@@ -5698,16 +5698,17 @@
                 if (_ciFullPath[j].sender === 'human') { qUuid = _ciFullPath[j].uuid; break; }
             }
         }
-        var ks = rowEl.querySelectorAll('[data-turn-key]');
+        var ks = rowEl.querySelectorAll('[data-turn-key]'), other = false;
         for (var i = 0; i < ks.length; i++) {
             var k = ks[i].getAttribute('data-turn-key') || '';
             var u = k.slice(0, 36);
             if (!CI_UUID_RE.test(u)) continue;
-            if (k === want) continue;
-            if (qUuid && k.length > 36 && u === qUuid) continue;
-            return true;
+            // The target's own key anywhere in the row: it is the target (a second key inside a row,
+            // a quoted message for example, names nothing about the row itself).
+            if (k === want || (qUuid && k.length > 36 && u === qUuid)) return false;
+            other = true;
         }
-        return false;
+        return other;
     }
 
     // Pages Claude's older history in: keeps the view at the top until every row is loaded, the
@@ -5717,6 +5718,14 @@
     function ciPageHistoryIn(container, abortWhy, done) {
         var t0 = Date.now(), rows0 = ciTotalRows() || 0, last = rows0, lastGrowth = t0;
         var idleSince = null, pages = 0, over = false;
+        // A page arrives at the top: the row numbered 0 shows another message. A turn appended at the
+        // bottom grows the count too, and is not a page (it must not reset the stall clock).
+        function rowZeroKey() {
+            var z = ciRowElement(0);
+            var k = z && z.querySelector ? z.querySelector('[data-turn-key]') : null;
+            return k ? k.getAttribute('data-turn-key') : null;
+        }
+        var zero0 = rowZeroKey();
         function end(why) {
             if (over) return;
             over = true;
@@ -5744,7 +5753,9 @@
                 if (stop) { end(stop); return; }
                 var rows = ciTotalRows();
                 if (rows === null) { end('no-rows'); return; }
-                if (rows > last) {
+                var zeroNow = rows > last ? rowZeroKey() : null;
+                if (rows > last && !(zero0 !== null && zeroNow !== null && zeroNow === zero0)) {
+                    zero0 = zeroNow;
                     pages++; last = rows; lastGrowth = Date.now(); idleSince = null;
                     // Every row was renumbered: the anchors name rows that now show other messages.
                     // ciRecordAnchor would drop them on its own, with a NON-MONOTONIC warning per page.
@@ -13573,8 +13584,13 @@
         if (!_ciRenderable) return false;
         var bound = _ciSnapshotRows();
         return getConversationBookmarks().some(function (b) {
-            return b.entityType === 'ai-msg' && !b.msgUuid &&
-                   typeof b.pendingRow === 'number' && b.pendingRow >= bound;
+            if (b.entityType !== 'ai-msg' || b.msgUuid || typeof b.pendingRow !== 'number' || b.pendingRow < 0) return false;
+            // Claude's paged page (v12.23): the stored row plus the messages before row 0 then is its
+            // place in the whole history; past the snapshot's last row, the index does not hold it yet.
+            if (typeof b.pendingShift === 'number' && ciHistoryMarker()) {
+                return b.pendingShift < 0 || b.pendingRow + b.pendingShift >= _ciRenderable.length;
+            }
+            return b.pendingRow >= bound;
         });
     }
 
@@ -13612,14 +13628,18 @@
     }
 
     // A stored row (pendingRow) is read only in the numbering it was taken in (v12.23, DEC-075). On
-    // Claude's paged page rows are renumbered as older pages arrive, so a record made there carries
-    // the row count of that moment (pendingRows), and its row means its message only while the page
-    // shows that count again; until then the record waits, unbound. A record without the count (made
-    // before v12.23, or off the paged page) is read as before.
+    // Claude's paged page a row's number is its place among the LOADED messages: a page of older
+    // ones, or a reload that loads fewer, renumbers it; a new turn appended does not. So a record made
+    // there carries how many messages lay before row 0 at that moment (pendingShift, ciRowShift), and
+    // its row means its message only while the same number does again; until then it waits, unbound.
+    // Made before the index could say (-1): never read by row on the paged page. A record without
+    // it (made before v12.23, or off the paged page) is read as before.
     function _bmRowValid(b) {
-        if (!b || typeof b.pendingRows !== 'number') return true;
+        if (!b || typeof b.pendingShift !== 'number') return true;
         if (!ciHistoryMarker()) return true;
-        return ciTotalRows() === b.pendingRows;
+        if (b.pendingShift < 0) return false;
+        var sh = ciRowShift();
+        return sh !== null && sh === b.pendingShift;
     }
 
     // An answer's position among the path's answers (all of them, as _bmPathOrdinal counts),
@@ -13708,9 +13728,11 @@
                 pendingOrdinal: (!isUuid && ciIsClaudeChat()) ? _bmSenderOrdinalOf(entityEl, entityType) : -1,
                 pendingRow:     (!isUuid && ciIsClaudeChat()) ? _bmRowIndexOf(entityEl) : -1,
                 // Claude's paged page (v12.23, DEC-075): a row's data-index changes as older pages
-                // arrive, so the row is read only at the row count it was taken at (_bmRowValid). Off
-                // the paged page there is none, and a record is read as before.
-                pendingRows:    (!isUuid && ciIsClaudeChat() && ciHistoryMarker()) ? ciTotalRows() : undefined
+                // arrive, so the row is read only while as many messages lie before row 0 as when it
+                // was taken (_bmRowValid); -1 when that was not known (no index yet). Off the paged
+                // page there is none, and a record is read as before.
+                pendingShift:   (!isUuid && ciIsClaudeChat() && ciHistoryMarker())
+                                    ? (function (sh) { return sh === null ? -1 : sh; }(ciRowShift())) : undefined
             };
             // Refused when the stored bookmarks cannot be read: acnRefuseWrite has said so, and
             // the flag must not claim a bookmark that was not saved.

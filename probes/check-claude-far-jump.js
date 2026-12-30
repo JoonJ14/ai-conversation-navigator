@@ -524,7 +524,7 @@ async function runEngine(engine, opts) {
     let code = 0;
     for (const e of engines) {
         code = Math.max(code, await runEngine(e, opts));
-        if (!only) code = Math.max(code, await require('./check-claude-paged-jump.js').runEngine(e, { quiet: opts.quiet, only: null, jobs: 2 }));
+        if (!only) code = Math.max(code, await require('./check-claude-paged-jump.js').runEngine(e, { quiet: opts.quiet, only: null, jobs: argv.indexOf('-j') !== -1 ? opts.jobs : 2 }));
     }
     process.exit(code);
 })().catch((e) => { console.error(e); process.exit(2); });
