@@ -79,6 +79,10 @@
 //               A31, the twin. The record must stay unbound ("A#?"), never "Answer to Q#31". v12.22 passes it
 //               (its bound stays 32, so row 61 is never placed); v12.23 without _bmRowValid binds it to A31
 //               (Codex Tier 3 rounds 2 and 3: a stored row read in another numbering)
+//   PJ15 [guard] a record from before v12.23 (no pendingShift), seeded as v12.22 saved it for A125 at row 61 of a
+//               92-row page, with the twin hash (the fixture of PJ14): after a fresh load and the rest loaded by
+//               hand, A31 sits at row 61; the record stays "A#?". v12.22 passes it (its bound stays 32); v12.23
+//               without the stamp-less limit binds it to A31 (Codex Tier 3 round 5's CRITICAL)
 //   PJ10 [new]  the same paging with no marker in the feed (markup drift): Navigate to Q1 from the bottom
 //               lands Q1, or fails visibly with a toast and nothing resolved; never row 0 of the loaded part
 //               called Q1 (with no marker the count cannot see the paging: only the row's own key can)
@@ -216,6 +220,7 @@ const RUNS = [
     { id: 'NOMARK1', checks: ['PJ10'], via: 'nav', turn: 1, start: 'bottom', held: true, noMarker: true },
     { id: 'FLAG125P', checks: ['PJ13'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2 },
     { id: 'TWIN125', checks: ['PJ14'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2, twin: true },
+    { id: 'LEGACY125', checks: ['PJ15'], via: 'legacyTwin', turn: 125, answer: true, start: 'none', twin: true },
     { id: 'SWEEP', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true },
     { id: 'SWEEPM', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true, measureAll: true },
 ];
@@ -331,6 +336,14 @@ async function runEngine(engine, opts) {
         const key = keyOf(row);
         const kind = R.answer ? 'answer' : 'question';
         let seed = null;
+        if (R.via === 'legacyTwin') {
+            // As v12.22 saved an unplaced answer flag: a hash on its row, no uuid, no pendingShift. The hash is the
+            // twin text's as this fixture renders it (PJ14's flag reads "e88db299@61").
+            seed = {};
+            seed[CHAT_URL] = { bookmarks: [{ id: 'bm_legacy125', entityType: 'ai-msg', contentHash: 'e88db299', msgUuid: null,
+                preview: 'Identical answer text used twice', msgIndex: 124, createdAt: 1792898179730, platform: 'claude.ai',
+                pendingHash: 'aaaaaaaa', pendingSender: 'ai-msg', pendingOrdinal: -1, pendingRow: 61 }] };
+        }
         if (R.via === 'bookmark') {
             seed = {};
             seed[CHAT_URL] = { bookmarks: [R.answer
@@ -365,6 +378,16 @@ async function runEngine(engine, opts) {
                     await o.page.evaluate('window.__mockVirtualization.measureAll()');
                     await o.page.waitForTimeout(1500);
                 }
+            }
+            if (R.via === 'legacyTwin') {
+                res.heldAfter = await loadAllByHand(o.page);
+                res.twinShown = await bringIntoView(o.page, keyOf(rowOfQ(31) + 1), 'answer', rowOfQ(31) + 1);
+                await o.page.waitForTimeout(2000);
+                await o.page.evaluate("document.getElementById('acn-dot-bookmarks').click()");
+                await o.page.waitForTimeout(900);
+                res.cardsAll = await o.page.evaluate(() => [].map.call(document.querySelectorAll('#acn-panel-bookmarks .acn-bk'),
+                    (x) => (x.querySelector('.acn-bk-type') || {}).textContent || null));
+                return res;
             }
             if (R.via === 'flagPartial') {
                 // Page in R.pages pages by hand.
@@ -555,6 +578,13 @@ async function runEngine(engine, opts) {
 
     function judge(r) {
         const id = r.R.id;
+        if (id === 'LEGACY125') {
+            if (!r.cardsAll) return;
+            check('PJ15', '[guard] a record from before v12.23 at row 61 is not proven by the twin now at row 61: the card stays "A#?"',
+                r.heldAfter === 0 && r.twinShown === true && r.cardsAll.length === 1 && r.cardsAll[0] === 'A#?',
+                'cards=' + JSON.stringify(r.cardsAll) + ' heldAfter=' + r.heldAfter + ' twin shown=' + r.twinShown);
+            return;
+        }
         if (id === 'TWIN125') {
             if (!r.cardsAll) return;
             check('PJ14', '[guard] an unbound record taken at 92 rows is not proven at 280 by the twin now at its row: the card stays "A#?"',
@@ -667,7 +697,7 @@ if (require.main === module) (async () => {
     const arg = (n) => (argv.indexOf(n) !== -1 ? argv[argv.indexOf(n) + 1] : null);
     const b = arg('--browser') || 'chromium';
     const engines = b === 'all' ? ['chromium', 'firefox', 'webkit'] : b.split(',');
-    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14'];
+    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15'];
     const only = arg('--only') ? arg('--only').split(',') : null;
     if (engines.some((e) => ['chromium', 'firefox', 'webkit'].indexOf(e) === -1)) {
         console.log('INVALID: --browser takes chromium, firefox, webkit or all; got ' + b);

@@ -5558,6 +5558,7 @@
         }
         _ciPredicateWarned = false;
         _ciRowsAtBuild = null;   // re-measured by the next scan for THIS generation
+        _ciRowsAtLoad = null;    // the same first count, never lifted (v12.23, _bmRowValid)
         _ciHistoryStartRows = null;
     }
 
@@ -5589,6 +5590,7 @@
         var total = ciTotalRows();
         if (!total) return;
         if (_ciRowsAtBuild === null) _ciRowsAtBuild = total;
+        if (_ciRowsAtLoad === null) _ciRowsAtLoad = total;
         if (_ciPredicateWarned) {
             // Claude's paged history (v12.23, DEC-075): the count taken at load was the first
             // page's, not a predicate failure. Once every row is in and the newest keyed question
@@ -5634,6 +5636,7 @@
     // v12.22 called Q1 found at row 0 (path 248) and refused a middle target it could not reach.
     // A jump therefore pages the history in first (ciJumpToFullPathIndex).
     var _ciHistoryStartRows = null;   // the row count at which the pager saw the chat's start
+    var _ciRowsAtLoad = null;         // the first row count measured for this index generation
     var CI_PAGE_IN_POLL_MS   = 50;
     var CI_PAGE_IN_IDLE_MS   = 300;   // the marker says "nothing left" this long: the start is in
     var CI_PAGE_IN_STALL_MS  = 4000;  // no page arrives this long (measured: 0.2-0.9 s each): stop
@@ -5698,17 +5701,17 @@
                 if (_ciFullPath[j].sender === 'human') { qUuid = _ciFullPath[j].uuid; break; }
             }
         }
-        var ks = rowEl.querySelectorAll('[data-turn-key]'), other = false;
+        var ks = rowEl.querySelectorAll('[data-turn-key]');
         for (var i = 0; i < ks.length; i++) {
             var k = ks[i].getAttribute('data-turn-key') || '';
             var u = k.slice(0, 36);
             if (!CI_UUID_RE.test(u)) continue;
-            // The target's own key anywhere in the row: it is the target (a second key inside a row,
-            // a quoted message for example, names nothing about the row itself).
-            if (k === want || (qUuid && k.length > 36 && u === qUuid)) return false;
-            other = true;
+            if (k === want || (qUuid && k.length > 36 && u === qUuid)) continue;
+            // Any key naming another message, a second key beside the target's own included: refused.
+            // A visible failure over a confident wrong landing (Codex Tier 3 round 5).
+            return true;
         }
-        return other;
+        return false;
     }
 
     // Pages Claude's older history in: keeps the view at the top until every row is loaded, the
@@ -5745,7 +5748,7 @@
             if (why === 'loaded' || why === 'start') {
                 try { ciValidatePredicate(); } catch (e) {}
             }
-            done(why);
+            done(why, pages);
         }
         function poll() {
             try {
@@ -5753,15 +5756,19 @@
                 if (stop) { end(stop); return; }
                 var rows = ciTotalRows();
                 if (rows === null) { end('no-rows'); return; }
-                var zeroNow = rows > last ? rowZeroKey() : null;
-                if (rows > last && !(zero0 !== null && zeroNow !== null && zeroNow === zero0)) {
-                    zero0 = zeroNow;
-                    pages++; last = rows; lastGrowth = Date.now(); idleSince = null;
-                    // Every row was renumbered: the anchors name rows that now show other messages.
-                    // ciRecordAnchor would drop them on its own, with a NON-MONOTONIC warning per page.
-                    ciResetAnchors();
-                    _ciAnchorTotal = rows;
+                var zeroNow = rowZeroKey();
+                if (rows > last) {
+                    // Row 0 shows the same message: rows were appended at the bottom, not a page.
+                    if (!(zero0 !== null && zeroNow !== null && zeroNow === zero0)) {
+                        pages++; lastGrowth = Date.now(); idleSince = null;
+                        // Every row was renumbered: the anchors name rows that now show other messages.
+                        // ciRecordAnchor would drop them on its own, with a NON-MONOTONIC warning per page.
+                        ciResetAnchors();
+                        _ciAnchorTotal = rows;
+                    }
+                    last = rows;
                 }
+                if (zeroNow !== null) zero0 = zeroNow;
                 var m = ciHistoryMarker();
                 if (!m) { end('no-marker'); return; }
                 var held = m.getAttribute('data-older') === 'held';
@@ -6871,11 +6878,16 @@
         _ciLastJumpToken = myToken;
         orbSetJumpBusyFor(myToken, true);
         var fromBottom = container.scrollHeight - container.scrollTop;
+        var top0 = container.scrollTop, pagedIn = 0;
         var path0 = location.pathname;
         function restore() {
             // Not into another chat: the scroller can be reused across a switch.
             if (location.pathname !== path0) return;
-            try { if (container.isConnected) ciMoveTo(container, container.scrollHeight - fromBottom); } catch (e) {}
+            // No page arrived: the view goes back where it was (content growing below, a streaming answer,
+            // would move a restore by the bottom). Pages arrived: by the distance from the bottom.
+            try {
+                if (container.isConnected) ciMoveTo(container, pagedIn > 0 ? container.scrollHeight - fromBottom : top0);
+            } catch (e) {}
         }
         var userScrolled = false;
         var SCROLL_KEYS = { PageUp: 1, PageDown: 1, Home: 1, End: 1, ArrowUp: 1, ArrowDown: 1, ' ': 1 };
@@ -6912,7 +6924,8 @@
                 return 'index-invalidated';
             }
             return null;
-        }, function (why) {
+        }, function (why, pages) {
+            pagedIn = pages || 0;
             cleanup();
             orbSetJumpBusyFor(myToken, false);
             if (why === 'superseded' || why === 'user' || why === 'container-gone' ||
@@ -7528,6 +7541,7 @@
         // into the wrong conversation.
         _ciRenderable     = null;
         _ciHistoryStartRows = null;
+        _ciRowsAtLoad     = null;
         _ciAnchorTotal    = null;
         ciResetAnchors();
         // Conversation-scoped runtime state must not leak across a switch
@@ -13588,7 +13602,7 @@
             // Claude's paged page (v12.23): the stored row plus the messages before row 0 then is its
             // place in the whole history; past the snapshot's last row, the index does not hold it yet.
             if (typeof b.pendingShift === 'number' && ciHistoryMarker()) {
-                return b.pendingShift < 0 || b.pendingRow + b.pendingShift >= _ciRenderable.length;
+                return b.pendingShift >= 0 && b.pendingRow + b.pendingShift >= _ciRenderable.length;
             }
             return b.pendingRow >= bound;
         });
@@ -13607,7 +13621,7 @@
         if (entityType === 'ai-msg' && rowIdx >= 0 && ciIsClaudeChat()) {
             if (b.entityType !== 'ai-msg') return false;
             if (/^[0-9a-f-]{36}$/i.test(entityId)) return b.msgUuid === entityId || b.contentHash === entityId;
-            return !b.msgUuid && b.contentHash === entityId && b.pendingRow === rowIdx && _bmRowValid(b);
+            return !b.msgUuid && b.contentHash === entityId && b.pendingRow === rowIdx && _bmRowValidForFlag(b);
         }
         return b.contentHash === entityId || _bmInLegacySet(b, legacyIds);
     }
@@ -13635,11 +13649,24 @@
     // Made before the index could say (-1): never read by row on the paged page. A record without
     // it (made before v12.23, or off the paged page) is read as before.
     function _bmRowValid(b) {
-        if (!b || typeof b.pendingShift !== 'number') return true;
+        if (!b) return true;
         if (!ciHistoryMarker()) return true;
+        if (typeof b.pendingShift !== 'number') {
+            // Made before v12.23 (no stamp): read only where v12.22 itself placed a row, below the first
+            // row count of the load. Its wider boundary on the paged page would otherwise reach rows v12.22
+            // never read a stored row at, where a twin answer can now sit (Codex Tier 3 round 5).
+            return typeof b.pendingRow === 'number' && _ciRowsAtLoad !== null && b.pendingRow < _ciRowsAtLoad;
+        }
         if (b.pendingShift < 0) return false;
         var sh = ciRowShift();
         return sh !== null && sh === b.pendingShift;
+    }
+    // For a flag only: a record made before the index could say how many messages lay before row 0
+    // (-1) still stands for its flag while that is still not known, so a second click removes it
+    // instead of adding another (Codex Tier 3 round 5).
+    function _bmRowValidForFlag(b) {
+        if (_bmRowValid(b)) return true;
+        return !!b && b.pendingShift === -1 && ciHistoryMarker() && ciRowShift() === null;
     }
 
     // An answer's position among the path's answers (all of them, as _bmPathOrdinal counts),
