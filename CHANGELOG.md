@@ -4,6 +4,74 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ---
 
+## [12.24 — Claude: Answer Bookmarks Land in Long Chats; Rows Counted as the Page Draws Them] — 2026-12-30
+
+**PR:** #NNN | **Change:** the render predicate gives an empty answer entry right after an answer no row of its own
+(`inPrevRow`), and the sole-answer rule and the pairs' exactness follow it; an attachment-only question's row is
+identified by its own key (for a question without text) and counts as a neighbour; stored rows' stamps count drawn
+rows, a v12.23 stamp is read only on a chat without merged entries, a record with no stamp never once Claude's paged
+page has been seen, and a stamped record never without the history marker; `@version` and `ACN_VERSION` 12.24.
+Decision: DEC-076. Problem and debugging: TROUBLESHOOTING, "answer bookmarks far up a long chat".
+
+### Problem
+- **The owner's report on v12.23** (2026-12-30, Safari + Userscripts, a 61-question chat): jumps to Q1, Q2 and Q3
+  worked, but the bookmark on the answer to Q19 moved a little and failed with "That message is not currently
+  rendered" (v12.22: it did not move).
+
+### Root cause
+- **Claude draws an empty second answer entry in the first answer's row** (Layer 4 again). Measured live [Chrome +
+  Tampermonkey, the owner's profile, visible tab, 2026-12-30]: `146d65d2` has 124 rows for 126 path entries,
+  `6e1441cf` 496 for 515; 21 of 21 such entries are completed with no content blocks. Navi counted each as a row, so
+  every row past it was one off: the pairs in view disagreed and answer jumps ended `EXIT=nudge-cap` (`146d65d2` A19 on
+  v12.23; `6e1441cf` A100 on an early v12.24 build), and answers with a second entry were never a sole answer, so their
+  flags made "A#?".
+- **An attachment-only question gave no pair**: its row has no user-message node, so its own key (measured: 23 of 23
+  such rows carry it) was never read, and a landing beside it had nothing to re-locate the answer by.
+- **Stored-row holes** the review found: a v12.23 stamp counted the merged entries and could match again elsewhere; a
+  record with no stamp was read at its row after a page of older history had renumbered the rows (v12.23 had this for
+  ordinary answers too), and an index rebuild reset the count that guarded it; without the history marker, no stamp
+  was checked at all.
+
+### Approach
+- **Rows as the page draws them** (DEC-076): `ciBuildRenderable` marks the merged entry `inPrevRow`, `ciEntryRenders`
+  gives it no row, `_ciSoleAnswerAfter`/`Before` skip it, and `ciResolveFromPairs` treats a gap of such entries as
+  adjacent. Only the measured shape merges.
+- **Attachment-only questions by their key** (`_ciRowIsBare`), when the key names a question without text; they are
+  pairs, anchors and neighbours for the placement and the shift.
+- **Stamps:** `pendingShiftRows` on new records; the read rules above. A record from before v12.23 left unplaced on the
+  paged page now keeps "A#?" until the answer is flagged again (every rule that read its row there had a hole).
+- **Not kept:** trusting an answer row's own key (its question's uuid plus `-hub-reply`). Built first; three review
+  rounds found 8 CRITICALs in ways around its guards, and the live A100 failure showed the row count was still wrong.
+- **Gates:** `check-claude-paged-jump` PJ16, PJ17, PJ21, PJ24, PJ25 (v12.23 fails all five), PJ27-PJ29 (the round-3
+  build fails all three), PJ30 (the round-4 build fails it) and the guards PJ18-PJ20, PJ22, PJ23, PJ26; `run-answer-mutants` M12's pattern follows v12.24,
+  and M14 and M16, which had not matched since v12.15, are repointed (all 18 caught).
+
+### Verification
+- [live, the agent's check, not acceptance: Chrome + Tampermonkey, the owner's profile, a visible tab, 2026-12-30]
+  **v12.23:** the A19 card on `146d65d2` from the bottom: `EXIT=nudge-cap`, the toast. **The final build:** each from the
+  bottom, no toast, the target in view below the header and still there 2 s later: `146d65d2` A19 (a fresh load,
+  `3b-local` in 2 iterations), A20 (between two attachment-only questions), A31 (a merged row); `6e1441cf` A100 (a fresh
+  load: 15 pages, 32 → 496 of 496 rows, `3b-local` in 1 iteration), A240 (a merged row), Q1; `38aa0886` Q1 (a fresh
+  load), A70; "all 496 rows loaded; the rows line up with the index again". Its flags on A19, A20, A31, A70, A100 and
+  A240 were placed by uuid ("Answer to Q#N"). That is the round-4 build (`d00573c`); the final build (`c66dc3e`) landed
+  A19 (a fresh load) and A20 (placed by uuid) on `146d65d2`, and A100 (a fresh load) and Q1 on `6e1441cf`, the same
+  way. Earlier v12.24 builds also landed A5, A35, A100 and Q53 on `38aa0886` and A5, A125, A189, A200 and Q124 on
+  `6e1441cf`.
+- **Not checked live:** Safari + Userscripts and Firefox + Tampermonkey (owner acceptance, DEC-031, steps 51-53).
+- [probe, Playwright, headless, this Mac] `check-claude-paged-jump` 32 of 32 on this build; v12.23 fails PJ16, PJ17,
+  PJ21, PJ24, PJ25. Every new mechanism has a mutant its check fails on (the commit messages), except the five DEC-076
+  lists as reasoned. `run-answer-mutants`: 18 of 18 caught.
+- [local, Playwright, headless, this Mac, 2026-12-30 21:40–22:25Z, head `c66dc3e`] `npm test` 562 of 562 on Chromium,
+  Firefox and WebKit (no retries); every probe on Chromium and the 15 three-engine probes on Firefox and WebKit: 49 of 51
+  runs exit 0. The two others: `check-gm-storage` G6 on Chromium and Firefox (two writes of one key landing out of order,
+  a timing check), which then passed alone 2 of 2 on each engine, and on v12.23; v12.24 changes no storage code
+  (ROADMAP 46). `check-claude-far-jump` 40 PASS lines per engine (its own 8 and the paged probe's 32).
+- [review] Tier 1 Fable and Tier 2 Opus on the first design (1 CRITICAL each, the same); Tier 3 the Codex CLI on
+  `gpt-6.3-astra` at xhigh, five rounds, the cap: 1 CRITICAL / 3 WARN, 2 / 1, 5 / 0 (then the redesign), 2 / 5, 6 / 3;
+  round 5's fixes were reviewed by no local round (GitHub's Codex next) (`reviews/review-2026-12-30-c66dc3e.md`).
+
+---
+
 ## [12.23 — Claude: Jumps on the Paged History, and the Meter Knows Opus 5.6 and Sonnet 5.6] — 2026-12-29
 
 **PR:** #119 | **Change:** a Claude jump pages Claude's held-back history in before it runs (`ciJumpToFullPathIndex`

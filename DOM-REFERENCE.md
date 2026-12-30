@@ -229,6 +229,15 @@ The page's own reads are new too (not used by Navi): `ConversationService/Stream
 - An **answer row's `data-turn-key`** is now its **question's** uuid followed by `-hub-reply` (46 characters), not
   the answer's own uuid; a question row's is still its uuid. So `ciRowTurnKey` gives answers no identity, and Navi's
   console says "row N has no usable data-turn-key (not a uuid)"; "2 of 4 mounted rows carry a usable data-turn-key".
+- **A second answer entry is drawn in its first answer's row** (measured 2026-12-30, Chrome + Tampermonkey, the
+  owner's profile, visible tab, read-only): some questions carry two answer entries on the path, the second completed
+  (a `stop_reason`) with **no content blocks**. The page draws ONE row for both: chat `146d65d2` 124 rows for 126
+  entries, `6e1441cf` 496 rows for 515; 21 of 21 such entries. That row carries one `data-turn-key`, its question's
+  uuid + `-hub-reply`; the second entry's uuid appears nowhere in it. An element inside the row carries the first
+  entry's own uuid as `data-of` (one row read; not used by Navi). v12.24 counts such an entry as no row (DEC-076).
+- **An attachment-only question** (no text, files only) renders a row with no user-message node and no answer node;
+  its one `data-turn-key` is its own uuid (36 characters), as any question row's (`146d65d2`, every row swept: 23 of 23
+  such rows). v12.24 identifies it by that key (DEC-076).
 - **`data-perf-row` is gone** (rows carry only `data-testid="transcript-row"`, `data-index`, `data-rs-index`, and
   `data-last-message` on the last).
 - `aria-setsize` sits on an **`ARTICLE`** element with `role="article"` (November: a `div`).

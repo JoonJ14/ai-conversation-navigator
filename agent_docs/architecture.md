@@ -209,6 +209,8 @@ again from that real anchor.
 | `ciJumpLoop(idx, done)` | the settle loop (v12.22's body; v12.23: the head rule's identity guard, the in-view anchor, the in-view tail exclusion) |
 | `ciHistoryMarker()` / `ciHistoryPartial()` / `ciPageHistoryIn()` | v12.23 (DEC-075): the feed's `[data-older]` marker ("held" / loading / done), "rows held back", and the pager: `scrollTop = 0` until all is in, the marker says nothing is left, 4 s without a page, or 30 s; one `[ACN] history: paged in …` line |
 | `ciRowShift()` / `_bmRowValid(b)` | v12.23: messages held back before row 0 (the snapshot boundary in the page's numbering), and a stored bookmark row read only while its `pendingShift` holds |
+| `ciEntryRenders(entry)` / `ciBuildRenderable()` | v12.24 (DEC-076): an answer entry the page draws in the previous answer's row (`inPrevRow`: completed, no content blocks, right after an answer with a row of its own) renders no row, so the index predicts the page's rows on chats with such entries; the sole-answer rule and the pairs' exactness skip it |
+| `_ciRowIsBare(row)` | v12.24: an attachment-only question's row (no user-message node, no answer node), identified by its own key when that names a question, so it is a pair and an anchor |
 | `ciRowNamesOther(row, idx)` | v12.23: the row's own `data-turn-key` names another message (an answer's December key: its question's uuid + `-hub-reply`); the head rule and the text match refuse such a row |
 | `ciMountedRows()` | mounted rows as `{dataIndex, el, isUser}` — reads the virtualizer's own `data-index` |
 | `ciDeriveRowOffset()` | `data-index → _ciFullPath` offset, re-derived per jump from EVERY mounted user row; `null` on disagreement |

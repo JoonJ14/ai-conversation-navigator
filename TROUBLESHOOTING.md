@@ -266,6 +266,58 @@ symptom-level detail.
 
 ---
 
+## RESOLVED (v12.24) — Claude: answer bookmarks far up a long chat failed while questions landed (2026-12-30)
+
+**Phase:** v12.24 | **Severity:** Medium-high — answer bookmarks (and Search and Summary answer jumps) on Claude chats
+where a question carries a second, empty answer entry, and answer flags there | **Status:** fixed in v12.24 (DEC-076);
+live on Chrome only; Safari and Firefox owed (DEC-031)
+
+### Symptom
+The owner's report on v12.23 (2026-12-30, Safari + Userscripts, a 61-question chat): Navigate to Q1, Q2 and Q3
+worked, but the bookmark on the answer to Q19 failed. On v12.22 it did not move and said the message is not rendered;
+on v12.23 it moved up a little, then said the same.
+
+### Measurement context
+Chrome + Tampermonkey, the owner's profile, a visible tab, v12.23 and then each v12.24 build installed, `acnJumpDebug`
+on, the page realm for the measuring helpers and read-only GETs, 2026-12-30. Chats `146d65d2` (62 questions, the
+owner's case reproduced on a chat of the same shape), `38aa0886` (106) and `6e1441cf` (248). Test bookmarks made and
+deleted by the agent; the owner's own untouched.
+
+### Diagnosis / root cause
+1. **Reproduced on Chrome, v12.23, `146d65d2`:** the A19 card from the bottom: `paged in 3 page(s), rows 32 -> 124 of
+   124 …, end=start`, then `EXIT=nudge-cap` with A19's row mounted, and the toast.
+2. **The rows:** 124 rows for 126 path entries. Two questions carry a second, completed answer entry with no content,
+   which the page draws in the first answer's row (DOM-REFERENCE, "December 2026"). Navi counted it as a row of its
+   own, so every row past it was one off, the pairs in view disagreed across it, and the loop gave up.
+3. **The same on a 248-question chat** (`6e1441cf`, 19 such entries): the A100 card ended `nudge-cap` (on a v12.24
+   build that still counted them), and flags on those questions' answers made "A#?" (not a sole answer).
+4. **Attachment-only questions gave no pair:** the question after A19 has files only; its row has no user-message node,
+   so Navi never read its key, and once Q19 scrolled out the landing had no adjacent pair.
+
+### What was tried
+- **An offset rule for merged rows in the pairs:** the loop landed, the landing did not. Reverted.
+- **Trusting the answer row's own key** (its question's uuid plus `-hub-reply`) for the jump and the placement: it
+  landed every case tried live, but three review rounds (8 CRITICALs) kept finding ways around the guards against a
+  key that names another answer, and the live A100 failure showed the row model was still wrong. Removed.
+- **Counting rows as the page draws them:** kept.
+
+### Fix
+The render predicate treats an empty answer entry right after an answer as no row (`inPrevRow`); the sole-answer rule
+and the pairs' exactness skip it; an attachment-only question's row is identified by its own key and counts as a
+neighbour; stored rows' stamps count drawn rows (`pendingShiftRows`), a v12.23 stamp is read only on a chat without
+merged entries, a record with no stamp never once the paged page has been seen, and a stamped record never without
+the history marker.
+
+### Verification
+See CHANGELOG 12.24. Live on Chrome, the final build: every answer and question jump tried on the three chats landed
+with no toast, and the page-in reported "the rows line up with the index again".
+
+### Lesson
+A path entry is not a row. When the page draws two entries in one row, every count-based mapping below it shifts;
+model the page's rows, and prefer that to trusting a new identity the review cannot bound.
+
+---
+
 ## RESOLVED (v12.23) — Claude's paged history: jumps stopped landing once a chat grew past its first page (2026-12-29)
 
 **Phase:** v12.23 | **Severity:** High — Navigate, bookmarks, Search and Summary jumps on any Claude chat longer than
@@ -274,7 +326,8 @@ its first 32 messages | **Status:** fixed in v12.23 (DEC-075); live on Chrome on
 ### Symptom
 The owner's report (2026-12-29): in a Claude chat that had grown by about 5 to 10 messages, jumps stopped landing, with
 "That message is not currently rendered"; some jumps did not move the page; after scrolling up by hand a jump went past
-the message or stopped short. The browser and the chat were not named.
+the message or stopped short. The chat was not named; the browser, by the owner's recollection afterwards (2026-12-29),
+was Firefox ("i believe it was firefox"), with the same symptom as the agent's Chrome reproduction.
 
 ### Measurement context
 Chrome + Tampermonkey, the owner's profile, a visible tab (943×673, scroller 673 px), Navi 12.22 installed, chat
