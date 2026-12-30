@@ -56,9 +56,10 @@ Decision: DEC-076. Problem and debugging: TROUBLESHOOTING, "answer bookmarks far
   `3b-local` in 2 iterations), A20 (between two attachment-only questions), A31 (a merged row); `6e1441cf` A100 (a fresh
   load: 15 pages, 32 → 496 of 496 rows, `3b-local` in 1 iteration), A240 (a merged row), Q1; `38aa0886` Q1 (a fresh
   load), A70; "all 496 rows loaded; the rows line up with the index again". Its flags on A19, A20, A31, A70, A100 and
-  A240 were placed by uuid ("Answer to Q#N"). That is the round-4 build (`d00573c`); the final build (`c66dc3e`) landed
-  A19 (a fresh load) and A20 (placed by uuid) on `146d65d2`, and A100 (a fresh load) and Q1 on `6e1441cf`, the same
-  way. Earlier v12.24 builds also landed A5, A35, A100 and Q53 on `38aa0886` and A5, A125, A189, A200 and Q124 on
+  A240 were placed by uuid ("Answer to Q#N"). That is the round-4 build (`d00573c`); `c66dc3e` landed A19 (a fresh
+  load) and A20 (placed by uuid) on `146d65d2`, and A100 (a fresh load) and Q1 on `6e1441cf`, the same way. The PR's
+  final head (`402fd07`, after GitHub Codex's Search fixes): A19 from a fresh load landed (`3b-local`, no toast);
+  Search for a common word listed 120 results, 62 answers, no label twice; its A#10 result landed on A10's row. Earlier v12.24 builds also landed A5, A35, A100 and Q53 on `38aa0886` and A5, A125, A189, A200 and Q124 on
   `6e1441cf`.
 - **Not checked live:** Safari + Userscripts and Firefox + Tampermonkey (owner acceptance, DEC-031, steps 51-53).
 - [probe, Playwright, headless, this Mac] `check-claude-paged-jump` 32 of 32 on this build; v12.23 fails PJ16, PJ17,

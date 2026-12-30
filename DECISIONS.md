@@ -1328,8 +1328,9 @@ review record. Updated 2026-12-29:
     2026-12-30): v12.23 ended A19 `nudge-cap` on `146d65d2`. The round-4 build (`d00573c`) landed, each from the bottom
     with no toast: A19 (a fresh load), A20 (between two attachment-only questions) and A31 on `146d65d2`; A100 (a fresh
     load), A240 and Q1 on `6e1441cf` (248 questions), with "all 496 rows loaded; the rows line up with the index
-    again"; Q1 (a fresh load) and A70 on `38aa0886`. The final build (`c66dc3e`): A19 and A20 on `146d65d2`, A100 and Q1
-    on `6e1441cf`, the same (CHANGELOG 12.24). Safari and Firefox: not checked live.
+    again"; Q1 (a fresh load) and A70 on `38aa0886`. `c66dc3e`: A19 and A20 on `146d65d2`, A100 and Q1 on `6e1441cf`,
+    the same. The final head (`402fd07`): A19 from a fresh load, and Search on `146d65d2` (no result twice, an answer
+    result landing) (CHANGELOG 12.24). Safari and Firefox: not checked live.
 - **v12.23 (PR #119, a waiver by design, DEC-062; Claude's paged history, DEC-075; Opus 5.6 and Sonnet 5.6 in the
   meter, DEC-074).** Owner acceptance on Safari + Userscripts, Chrome + Tampermonkey and Firefox + Tampermonkey:
   **owed**, in the consolidated pass (`docs/acceptance-checklist.md`, steps 46-50), nothing reported. Safari smoke
