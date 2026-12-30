@@ -101,6 +101,12 @@
 //   PJ20 [guard] the same wrong key with two merged rows (the predicate warns, so the position is not trusted) and
 //               A40's row at the window's top (Q40 not mounted, Q41 below): its flag makes "A#?". 2022d4f checked only
 //               the question row above and placed it as A100 (Codex Tier 3 round 1's CRITICAL)
+//   PJ21 [new]  PJ14's unplaceable A125 with two merged rows held back (92 of 280 rows loaded): its record stores 188
+//               rows held back, as the page draws them; 372028e stored 190, the rendered entries, which grows as merged
+//               rows appear above the newest question, so a stored row could match again elsewhere (Codex Tier 3
+//               round 2's CRITICAL)
+//   PJ22 [guard] PJ20 with Q41 keyless, named by its text only: A40's flag makes "A#?". 372028e read only a question's id
+//               and placed it as A100 (Codex Tier 3 round 2's CRITICAL)
 //   PJ10 [new]  the same paging with no marker in the feed (markup drift): Navigate to Q1 from the bottom
 //               lands Q1, or fails visibly with a toast and nothing resolved; never row 0 of the loaded part
 //               called Q1 (with no marker the count cannot see the paging: only the row's own key can)
@@ -152,7 +158,7 @@ function buildPayload(opts) {
         msgs.push(a); prev = a.uuid;
         if (blind.indexOf(t) !== -1) {
             const x = { uuid: CONV.slice(0, 24) + 'ffff' + String(t).padStart(8, '0'), parent_message_uuid: prev, sender: 'assistant',
-                        stop_reason: 'end_turn', content: [{ type: 'text', text: 'A second answer entry after turn ' + t + ', drawn in the same row.' }],
+                        stop_reason: 'end_turn', content: [],   // live: completed, no content blocks (146d65d2, 6e1441cf)
                         attachments: [], files: [] };
             msgs.push(x); prev = x.uuid;
         }
@@ -248,13 +254,15 @@ const RUNS = [
     { id: 'STALL1', checks: ['PJ9'], via: 'nav', turn: 1, start: 'bottom', held: true, stall: true },
     { id: 'NOMARK1', checks: ['PJ10'], via: 'nav', turn: 1, start: 'bottom', held: true, noMarker: true },
     { id: 'FLAG125P', checks: ['PJ13'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2 },
+    { id: 'TWIN125B', checks: ['PJ21'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2, twin: true, blind: [31, 58] },
     { id: 'TWIN125', checks: ['PJ14'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2, twin: true },
     { id: 'LEGACY125', checks: ['PJ15'], via: 'legacyTwin', turn: 125, answer: true, start: 'none', twin: true },
     { id: 'FLAG31B', checks: ['PJ17'], via: 'flag', turn: 31, answer: true, start: 'none', loadAll: true, blind: [31, 58] },
     { id: 'WRONGKEY40', checks: ['PJ18'], via: 'flag', turn: 40, answer: true, start: 'none', loadAll: true, wrongKey: true },
     { id: 'WRONGKEY40T', checks: ['PJ20'], via: 'flag', turn: 40, answer: true, start: 'none', loadAll: true, wrongKey: true, blind: [31, 58], atTop: true },
+    { id: 'WRONGKEY40K', checks: ['PJ22'], via: 'flag', turn: 40, answer: true, start: 'none', loadAll: true, wrongKey: true, blind: [31, 58], atTop: true, keylessNext: true },
     { id: 'WRONGKEY100', checks: ['PJ19'], via: 'blindBookmarks', start: 'none', turns: [100], loadAll: true, wrongKey: true },
-    { id: 'BLIND', checks: ['PJ16'], via: 'blindBookmarks', start: 'bottom', blind: [31, 58], turns: [19, 40, 60] },
+    { id: 'BLIND', checks: ['PJ16'], via: 'blindBookmarks', start: 'bottom', blind: [31, 58], turns: [19, 31, 40, 58, 60] },
     { id: 'SWEEP', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true },
     { id: 'SWEEPM', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true, measureAll: true },
 ];
@@ -338,6 +346,19 @@ async function runEngine(engine, opts) {
         }
     }
     // Brings the target's node into the middle of the view (FLAG70), re-applied until the mock leaves it there.
+    // This chat's stored answer records, as the userscript saved them (the mock's GM shim keeps them in localStorage).
+    async function storedAnswers(page) {
+        return page.evaluate((url) => {
+            const t = localStorage.getItem('__gmsync:acn-bookmarks-v1');
+            if (t === null) return [];
+            let v = JSON.parse(t);
+            if (typeof v === 'string') v = JSON.parse(v);
+            const set = v[url];
+            return ((set && set.bookmarks) || []).filter((b) => b.entityType === 'ai-msg')
+                .map((b) => ({ msgUuid: b.msgUuid || null, pendingRow: b.pendingRow, pendingShift: b.pendingShift, pendingShiftRows: b.pendingShiftRows }));
+        }, CHAT_URL);
+    }
+
     async function bringIntoView(page, key, kind, wantRow) {
         for (let k = 0; k < 40; k++) {
             const st = await page.evaluate((a) => {
@@ -408,6 +429,8 @@ async function runEngine(engine, opts) {
             // claiming one answer leave both unplaced, which hides the claim.
             const tk = turnKeys.slice();
             tk[rowOfQ(40) + 1] = keyOf(rowOfQ(100) + 1); tk[rowOfQ(100) + 1] = 'not-a-uuid-100a';
+            // PJ22: the question below with no usable key, so only its text names it.
+            if (R.keylessNext) tk[rowOfQ(41)] = 'not-a-uuid-41';
             cfg = Object.assign({}, mockConfig, { turnKeys: tk });
         }
         else if (R.via === 'blindBookmarks') {
@@ -546,6 +569,7 @@ async function runEngine(engine, opts) {
                     return c;
                 };
                 res.heldAtFlag = held;
+                res.stored = await storedAnswers(o.page);
                 res.cardsPartial = await cards();
                 res.heldAfter = await loadAllByHand(o.page);
                 if (R.twin) {
@@ -620,6 +644,7 @@ async function runEngine(engine, opts) {
                 await o.page.waitForTimeout(1000);
                 res.cards = await o.page.evaluate(() => [].map.call(document.querySelectorAll('#acn-panel-bookmarks .acn-bk'),
                     (c) => (c.querySelector('.acn-bk-type') || {}).textContent || null));
+                res.stored = await storedAnswers(o.page);
                 return res;
             }
             if (R.via === 'nav') {
@@ -692,8 +717,8 @@ async function runEngine(engine, opts) {
         if (id === 'BLIND') {
             if (!r.blind) return;
             const okOne = (x) => x.settled && x.inView && x.toasts === 0 && x.resolved === String(rowOfQ(x.turn) + 1);
-            check('PJ16', '[new] a second answer entry drawn in the same row (twice): the A19, A40 and A60 bookmarks from the bottom land their answers, no toast',
-                !!r.cards && r.cards.length === 3 && r.blind.length === 3 && r.blind[0].heldAtClick > 0 && r.blind.every(okOne),
+            check('PJ16', '[new] a second answer entry drawn in the same row (twice): the A19, A31, A40, A58 and A60 bookmarks from the bottom land their answers (A31 and A58 the merged rows), no toast',
+                !!r.cards && r.cards.length === 5 && r.blind.length === 5 && r.blind[0].heldAtClick > 0 && r.blind.every(okOne),
                 'cards=' + JSON.stringify(r.cards) + ' ' + r.blind.map((x) => 'A' + x.turn + (okOne(x) ? ' ok' : ' FAIL') + ' (held at click=' + x.heldAtClick +
                     ' resolved=' + x.resolved + ' inView=' + x.inView + ' offTop=' + x.offTop + ' toasts=' + x.toasts + (x.noCard ? ' no card' : '') + (x.settled ? '' : ' never settled') + ')').join(', '));
             return;
@@ -703,6 +728,15 @@ async function runEngine(engine, opts) {
             check('PJ15', '[guard] a record from before v12.23 at row 61 is not proven by the twin now at row 61: the card stays "A#?"',
                 r.heldAfter === 0 && r.twinShown === true && r.cardsAll.length === 1 && r.cardsAll[0] === 'A#?',
                 'cards=' + JSON.stringify(r.cardsAll) + ' heldAfter=' + r.heldAfter + ' twin shown=' + r.twinShown);
+            return;
+        }
+        if (id === 'TWIN125B') {
+            if (!r.stored) return;
+            const st = r.stored, want = ROWS - 92;
+            check('PJ21', '[new] the same unplaceable A125 with two merged rows in the held-back part: its record stores the rows held back (' + want + '), counted as the page draws them, not the entries (' + (want + 2) + ')',
+                r.heldAtFlag === want && r.flagged === 'clicked' && /@/.test(r.identity || '') && st.length === 1 &&
+                    st[0].pendingShift === want && st[0].pendingShiftRows === true,
+                'heldAtFlag=' + r.heldAtFlag + ' identity=' + JSON.stringify(r.identity) + ' flag=' + r.flagged + ' stored=' + JSON.stringify(st));
             return;
         }
         if (id === 'TWIN125') {
@@ -752,6 +786,13 @@ async function runEngine(engine, opts) {
                 'identity=' + (r.identity === uuidFor(rowOfQ(100) + 1) ? 'A100\'s uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cards));
             return;
         }
+        if (id === 'WRONGKEY40K') {
+            if (!r.cards) return;
+            check('PJ22', '[guard] PJ20 with Q41 keyless (named by its text only): A40\'s flag makes "A#?", never "Answer to Q#100"',
+                r.flagged === 'clicked' && /@/.test(r.identity || '') && r.cards.length === 1 && r.cards[0] === 'A#?',
+                'identity=' + (r.identity === uuidFor(rowOfQ(100) + 1) ? 'A100\'s uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cards));
+            return;
+        }
         if (id === 'WRONGKEY100') {
             if (!r.blind) return;
             if (!precondition('P4:' + id, r.startShown === true, 'A40\'s row could not be brought on screen before the click')) return;
@@ -765,9 +806,12 @@ async function runEngine(engine, opts) {
         if (id === 'FLAG31B') {
             if (!r.cards) return;
             const want31 = uuidFor(rowOfQ(31) + 1);
-            check('PJ17', '[new] a question with a second answer entry drawn in the same row: its answer A31, mounted, is placed (its uuid) and its flag makes "Answer to Q#31", not "A#?"',
-                r.identity === want31 && r.flagged === 'clicked' && r.cards.length === 1 && r.cards[0] === 'Answer to Q#31',
-                'identity=' + (r.identity === want31 ? 'its uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cards));
+            const st = r.stored || [];
+            check('PJ17', '[new] a question with a second answer entry drawn in the same row: its answer A31, mounted, is placed (its uuid) and its flag saves A31\'s uuid and makes "Answer to Q#31", not "A#?"',
+                r.identity === want31 && r.flagged === 'clicked' && r.cards.length === 1 && r.cards[0] === 'Answer to Q#31' &&
+                    st.length === 1 && st[0].msgUuid === want31,
+                'identity=' + (r.identity === want31 ? 'its uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cards) +
+                    ' stored=' + (st.length === 1 ? (st[0].msgUuid === want31 ? 'its uuid' : JSON.stringify(st[0].msgUuid)) : st.length + ' records'));
             return;
         }
         if (id === 'FLAG70') {
@@ -849,7 +893,7 @@ if (require.main === module) (async () => {
     const arg = (n) => (argv.indexOf(n) !== -1 ? argv[argv.indexOf(n) + 1] : null);
     const b = arg('--browser') || 'chromium';
     const engines = b === 'all' ? ['chromium', 'firefox', 'webkit'] : b.split(',');
-    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16', 'PJ17', 'PJ18', 'PJ19', 'PJ20'];
+    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16', 'PJ17', 'PJ18', 'PJ19', 'PJ20', 'PJ21', 'PJ22'];
     const only = arg('--only') ? arg('--only').split(',') : null;
     if (engines.some((e) => ['chromium', 'firefox', 'webkit'].indexOf(e) === -1)) {
         console.log('INVALID: --browser takes chromium, firefox, webkit or all; got ' + b);

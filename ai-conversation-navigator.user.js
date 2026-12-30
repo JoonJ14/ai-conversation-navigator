@@ -2318,6 +2318,9 @@
                 // Retained because it predicts whether this entry RENDERS A ROW, which is
                 // what makes dataIndex -> path index resolvable. See ciEntryRenders().
                 stopReason: path[p].stop_reason || null,
+                // An answer entry with no content blocks right after another answer is drawn in that answer's
+                // row (v12.24, measured on two chats: 21 of 21 such entries); _ciRowGroups counts it so.
+                noContent: !(path[p].content && path[p].content.length),
                 // Extended thinking is invisible to DOM scraping but consumes real
                 // context. content[] exposes it directly, which beats the old
                 // "count [aria-expanded] blocks x 600 tokens" heuristic — and that
@@ -5730,21 +5733,30 @@
         if (ciRowNamesOther(el, ap)) return true;
         if (!_ciPredicateWarned && _ciRenderable && di < _ciRenderable.length &&
             _ciRenderable[di] !== ap && ciTotalRows() === _ciRenderable.length) return true;
-        var above = byRow[di - 1], below = byRow[di + 1], qp;
+        var above = byRow[di - 1], below = byRow[di + 1], qp, tp;
+        ciAnchorsFresh();
+        // Measured anchors that place the row (one offset on both sides) must name the key's entry too.
+        var sp = ciResolvePathForRowStrict(di);
+        if (sp !== null && sp !== ap) return true;
         if (above && above.isUser) {
             qp = ciRowIdPathChecked(above.el, above.dataIndex);
             if (qp !== null && qp !== ap - 1) return true;
+            // A question with no usable id, named by its text (Codex Tier 3 round 2).
+            tp = qp === null ? _ciQuestionPathNow(above) : null;
+            if (tp === false || (tp !== null && tp !== ap - 1)) return true;
         }
         if (below && below.isUser) {
-            // The next question after ap; -1 when ap is the path's last entry (a prompt sent since is not on
-            // the path either: ciRowIdPathChecked's -1).
+            // The next question after ap; -1 when ap is the path's last entry.
             var next = -1;
             for (var j = ap + 1; j < _ciFullPath.length; j++) if (_ciFullPath[j].sender === 'human') { next = j; break; }
             qp = ciRowIdPathChecked(below.el, below.dataIndex);
-            if (qp !== null && qp !== next) return true;
+            // A question the index does not hold yet (-1: sent or edited since the fetch) or one edited under its
+            // key (-3) says nothing against the answer above it (Codex Tier 3 round 2's WARN).
+            if (qp !== null && qp !== -1 && qp !== -3 && qp !== next) return true;
+            tp = qp === null ? _ciQuestionPathNow(below) : null;
+            if (tp === false || (tp !== null && tp !== next)) return true;
         }
-        ciAnchorsFresh();
-        return _ciQuestionPathNow(above) === false || _ciQuestionPathNow(below) === false;
+        return false;
     }
 
     // The path entry an answer row's December key names (v12.24): the key is its question's uuid plus a suffix,
@@ -6794,7 +6806,7 @@
         // page loaded by hand included.
         if (_ciRenderable && ciHistoryMarker()) {
             var sh = ciRowShift();
-            if (sh !== null) return _ciRenderable.length - sh;
+            if (sh !== null) return _ciRowGroups().count - sh;
         }
         return _ciPredicateWarned && _ciRowsAtBuild !== null
             ? Math.min(_ciRowsAtBuild, _ciRenderable.length)
@@ -6805,15 +6817,38 @@
     // snapshot boundary above. The newest mounted question with a usable id on the path says it (the
     // pinned tail is mounted at every position): its position among the rendered entries minus its
     // row. 0 off the paged page; null before the index or when no such question is mounted.
-    function ciRowShift() {
+    // The rows the page draws for the snapshot (v12.24): each entry that renders is a row, except an answer
+    // entry with no content blocks right after a drawn answer, which the page draws in that answer's row
+    // (DOM-REFERENCE, "December 2026"). rowOf: path index -> row, count: the rows. Where no entry merges, the
+    // same as _ciRenderable's positions and length.
+    var _ciRowGroupMemo = { gen: -1, rend: null, rowOf: null, count: 0 };
+    function _ciRowGroups() {
+        if (_ciRowGroupMemo.gen === _ciIndexGen && _ciRowGroupMemo.rend === _ciRenderable) return _ciRowGroupMemo;
+        var rowOf = {}, n = 0;
+        for (var k = 0; _ciRenderable && k < _ciRenderable.length; k++) {
+            var p = _ciRenderable[k], e = _ciFullPath[p], prev = p > 0 ? _ciFullPath[p - 1] : null;
+            if (e.sender === 'assistant' && e.noContent && prev && prev.sender === 'assistant' &&
+                rowOf.hasOwnProperty(p - 1)) { rowOf[p] = rowOf[p - 1]; continue; }
+            rowOf[p] = n++;
+        }
+        _ciRowGroupMemo = { gen: _ciIndexGen, rend: _ciRenderable, rowOf: rowOf, count: n };
+        return _ciRowGroupMemo;
+    }
+
+    // Rows held back before row 0, counted in drawn rows (v12.24: an answer entry drawn in the previous answer's
+    // row is no row; counted in entries, a merged row above the newest question made the count grow as the chat
+    // grew, so a stored row's stamp could match again at another place, Codex Tier 3 round 2). byEntries: the
+    // v12.23 count in rendered entries, for stamps saved by v12.23.
+    function ciRowShift(byEntries) {
         if (!ciHistoryMarker()) return 0;
         if (!_ciRenderable) return null;   // the paged page before the index: not known
+        var g = byEntries ? null : _ciRowGroups();
         var rows = ciMountedRows();
         for (var i = rows.length - 1; i >= 0; i--) {
             if (!rows[i].isUser) continue;
             var p = ciRowIdPath(rows[i].el);
             if (p === null || p < 0) continue;
-            var rp = _ciRenderable.indexOf(p);
+            var rp = g ? (g.rowOf.hasOwnProperty(p) ? g.rowOf[p] : -1) : _ciRenderable.indexOf(p);
             if (rp < 0) continue;
             var sh = rp - rows[i].dataIndex;
             return sh >= 0 ? sh : null;
@@ -7629,6 +7664,8 @@
         _ciTextToUuid     = null;
         _ciModel          = null;
         _ciQMatchMemo     = { gen: -1, rows: {} };   // question texts of the conversation left behind
+        _ciUuidPathMemo   = { gen: -1, path: null, map: null };   // and its uuids (v12.24)
+        _ciRowGroupMemo   = { gen: -1, rend: null, rowOf: null, count: 0 };
         _bmRefreshFor     = null;   // a bookmark's refetch request belongs to the conversation it was made in
         _bmProveSeen      = '';     // and the proof gate's copy of the stored bookmarks with it
         _bmProveRaw       = null;
@@ -13706,7 +13743,8 @@
             // Claude's paged page (v12.23): the stored row plus the messages before row 0 then is its
             // place in the whole history; past the snapshot's last row, the index does not hold it yet.
             if (typeof b.pendingShift === 'number' && ciHistoryMarker()) {
-                return b.pendingShift >= 0 && b.pendingRow + b.pendingShift >= _ciRenderable.length;
+                return b.pendingShift >= 0 &&
+                       b.pendingRow + b.pendingShift >= (b.pendingShiftRows ? _ciRowGroups().count : _ciRenderable.length);
             }
             return b.pendingRow >= bound;
         });
@@ -13763,7 +13801,10 @@
         }
         if (b.pendingShift < 0) return false;
         var sh = ciRowShift();
-        return sh !== null && sh === b.pendingShift;
+        if (sh === null) return false;
+        // A v12.23 stamp counts rendered entries: read only where that count and the drawn rows' agree.
+        if (!b.pendingShiftRows) return sh === b.pendingShift && ciRowShift(true) === sh;
+        return sh === b.pendingShift;
     }
     // For a flag only: a record made before the index could say how many messages lay before row 0
     // (-1) still stands for its flag while that is still not known, so a second click removes it
@@ -13863,7 +13904,9 @@
                 // was taken (_bmRowValid); -1 when that was not known (no index yet). Off the paged
                 // page there is none, and a record is read as before.
                 pendingShift:   (!isUuid && ciIsClaudeChat() && ciHistoryMarker())
-                                    ? (function (sh) { return sh === null ? -1 : sh; }(ciRowShift())) : undefined
+                                    ? (function (sh) { return sh === null ? -1 : sh; }(ciRowShift())) : undefined,
+                // In drawn rows (v12.24); a stamp without it counts rendered entries (v12.23).
+                pendingShiftRows: (!isUuid && ciIsClaudeChat() && ciHistoryMarker()) ? true : undefined
             };
             // Refused when the stored bookmarks cannot be read: acnRefuseWrite has said so, and
             // the flag must not claim a bookmark that was not saved.
