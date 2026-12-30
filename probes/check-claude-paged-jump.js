@@ -89,6 +89,9 @@
 //               from the bottom (A19 on a fresh load), land their answers. v12.23 ended A19 nudge-cap with its row on
 //               screen: the bracket's far pair (the pinned tail) carried offset 2 against the adjacent question's 0, and
 //               the resolved row was called a guess (v12.24)
+//   PJ17 [new]  the same payload, the history loaded by hand: A31's answer (its question carries the second entry) is
+//               placed, its uuid on its flag's host, and a flag on it makes "Answer to Q#31". v12.23 placed an answer
+//               only as its question's SOLE answer: "A#?" (live: 19 of 248 questions in chat 6e1441cf) (v12.24)
 //   PJ10 [new]  the same paging with no marker in the feed (markup drift): Navigate to Q1 from the bottom
 //               lands Q1, or fails visibly with a toast and nothing resolved; never row 0 of the loaded part
 //               called Q1 (with no marker the count cannot see the paging: only the row's own key can)
@@ -238,6 +241,7 @@ const RUNS = [
     { id: 'FLAG125P', checks: ['PJ13'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2 },
     { id: 'TWIN125', checks: ['PJ14'], via: 'flagPartial', turn: 125, answer: true, start: 'none', pages: 2, twin: true },
     { id: 'LEGACY125', checks: ['PJ15'], via: 'legacyTwin', turn: 125, answer: true, start: 'none', twin: true },
+    { id: 'FLAG31B', checks: ['PJ17'], via: 'flag', turn: 31, answer: true, start: 'none', loadAll: true, blind: [31, 58] },
     { id: 'BLIND', checks: ['PJ16'], via: 'blindBookmarks', start: 'bottom', blind: [31, 58], turns: [19, 40, 60] },
     { id: 'SWEEP', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true },
     { id: 'SWEEPM', checks: ['PJ11'], via: 'sweep', turns: [10, 29, 50, 100, 120], loadAll: true, measureAll: true },
@@ -354,9 +358,8 @@ async function runEngine(engine, opts) {
         const key = keyOf(row);
         const kind = R.answer ? 'answer' : 'question';
         let seed = null;
-        let payloadOverride = null;
+        let payloadOverride = R.blind ? buildPayload({ blindAfter: R.blind }) : null;
         if (R.via === 'blindBookmarks') {
-            payloadOverride = buildPayload({ blindAfter: R.blind });
             seed = {};
             seed[CHAT_URL] = { bookmarks: R.turns.map((t, i) => ({ id: 'bm_blind' + t, schema: 2, entityType: 'ai-msg',
                 contentHash: uuidFor(rowOfQ(t) + 1), msgUuid: uuidFor(rowOfQ(t) + 1), preview: 'Answer number ' + t, msgIndex: t - 1,
@@ -545,7 +548,7 @@ async function runEngine(engine, opts) {
                 return res;
             }
             if (R.via === 'flag') {
-                const inV = await bringIntoView(o.page, key, kind);
+                const inV = await bringIntoView(o.page, key, kind, row);
                 if (!precondition('P3:' + R.id, inV, 'A' + R.turn + '\'s answer could not be brought into view')) return res;
                 await o.page.waitForTimeout(1500);   // a scan places the mounted answer
                 res.identity = await o.page.evaluate((k) => {
@@ -685,6 +688,14 @@ async function runEngine(engine, opts) {
                     (x.resolvedOk ? '' : ' resolved another row') + ')').join(', '));
             return;
         }
+        if (id === 'FLAG31B') {
+            if (!r.cards) return;
+            const want31 = uuidFor(rowOfQ(31) + 1);
+            check('PJ17', '[new] a question with a second answer entry drawn in the same row: its answer A31, mounted, is placed (its uuid) and its flag makes "Answer to Q#31", not "A#?"',
+                r.identity === want31 && r.flagged === 'clicked' && r.cards.length === 1 && r.cards[0] === 'Answer to Q#31',
+                'identity=' + (r.identity === want31 ? 'its uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cards));
+            return;
+        }
         if (id === 'FLAG70') {
             if (!r.cards) return;
             const want = uuidFor(rowOfQ(70) + 1);
@@ -764,7 +775,7 @@ if (require.main === module) (async () => {
     const arg = (n) => (argv.indexOf(n) !== -1 ? argv[argv.indexOf(n) + 1] : null);
     const b = arg('--browser') || 'chromium';
     const engines = b === 'all' ? ['chromium', 'firefox', 'webkit'] : b.split(',');
-    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16'];
+    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10', 'PJ11', 'PJ12', 'PJ13', 'PJ14', 'PJ15', 'PJ16', 'PJ17'];
     const only = arg('--only') ? arg('--only').split(',') : null;
     if (engines.some((e) => ['chromium', 'firefox', 'webkit'].indexOf(e) === -1)) {
         console.log('INVALID: --browser takes chromium, firefox, webkit or all; got ' + b);

@@ -5712,6 +5712,31 @@
         return hit;
     }
 
+    // The path entry an answer row's December key names (v12.24): the key is its question's uuid plus a suffix,
+    // so the row shows that question's FIRST answer entry (a second one is drawn in the same row). null when the
+    // row has no such key, the uuid is not a question on the path, the next entry is not an answer that
+    // renders, or two keys disagree.
+    function ciAnswerPathByKey(rowEl) {
+        if (!_ciFullPath || !rowEl || !rowEl.querySelectorAll) return null;
+        if (_ciUuidPathMemo.gen !== _ciIndexGen || _ciUuidPathMemo.path !== _ciFullPath) {
+            var m = {};
+            for (var x = 0; x < _ciFullPath.length; x++) if (_ciFullPath[x].uuid) m[_ciFullPath[x].uuid] = x;
+            _ciUuidPathMemo = { gen: _ciIndexGen, path: _ciFullPath, map: m };
+        }
+        var ks = rowEl.querySelectorAll('[data-turn-key]'), found = null;
+        for (var i = 0; i < ks.length; i++) {
+            var k = ks[i].getAttribute('data-turn-key') || '';
+            if (k.length <= 36 || !CI_UUID_RE.test(k.slice(0, 36))) continue;
+            if (!Object.prototype.hasOwnProperty.call(_ciUuidPathMemo.map, k.slice(0, 36))) continue;
+            var qp = _ciUuidPathMemo.map[k.slice(0, 36)], ap = qp + 1;
+            if (_ciFullPath[qp].sender !== 'human') continue;
+            if (ap >= _ciFullPath.length || _ciFullPath[ap].sender !== 'assistant' || !ciEntryRenders(_ciFullPath[ap])) continue;
+            if (found !== null && found !== ap) return null;
+            found = ap;
+        }
+        return found;
+    }
+
     // True when a row carries a key that names another message than path entry targetIdx (v12.23).
     // A question's row carries its own uuid; an answer's (December 2026, live) its QUESTION's uuid
     // followed by a suffix ("-hub-reply"). So a key names the target when it is the target's uuid,
@@ -6839,7 +6864,12 @@
         for (i = 0; i < out.rows.length; i++) {
             var d = out.rows[i].dataIndex;
             var idp = (placed && d < bound) ? ciRowIdPathChecked(out.rows[i].el, d) : null;
-            var p = (placed && d < bound) ? _ciAnswerPathForRow(d, byRow, total) : null;
+            // The row's December key names its question (v12.24): it is that question's first answer entry,
+            // whatever follows it. The rules below need the question's SOLE answer, and live 19 of 248
+            // questions carry a second answer entry drawn in the same row (chat 6e1441cf), whose flags
+            // stayed "A#?".
+            var kp = (placed && d < bound) ? ciAnswerPathByKey(out.rows[i].el) : null;
+            var p = kp !== null ? kp : ((placed && d < bound) ? _ciAnswerPathForRow(d, byRow, total) : null);
             if (idp !== null) {
                 p = (idp >= 0 && _ciFullPath[idp].sender === 'assistant' && ciEntryRenders(_ciFullPath[idp]))
                     ? idp : null;
