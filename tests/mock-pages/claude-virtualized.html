@@ -211,7 +211,7 @@
     var ESTIMATED_H = CFG.estimatedHeight || 1150;
     // estimatedHeight (v12.23): live in December the estimate sat BELOW the mean, so scrollHeight
     // GREW as rows were measured (3d7b6dc1, all 280 rows loaded: 287,141 px -> 330,622 px after a
-    // sweep; the true total 330,251). 287,141 / 280 = 1025 px is the probe's figure.
+    // sweep; the true total 330,251). 287,141 / 280 = 1025.5, so the probe passes 1026 px.
     var measured = {};                              // rowIndex -> true once mounted
 
     var DUP_ROWS = CFG.duplicateRows || [];    // same <=25-char question, 2+ times
@@ -629,7 +629,9 @@
 
     // ── pagedHistory: the marker and the pager (see the knob above) ───────────────────────────
     var older = null, olderStatus = null, paging = false, pagesLoaded = 0;
-    if (PAGED) {
+    // pagedHistory.noMarker: the same paging with no marker in the feed (markup drift), so a jump cannot
+    // tell that rows are held back from the count alone.
+    if (PAGED && !PAGED.noMarker) {
         older = el('div');
         older.setAttribute('data-older', HB > 0 ? 'held' : '');
         var within = el('div');
@@ -644,11 +646,13 @@
     function maybePage() {
         if (!PAGED || paging || HB <= 0 || container.scrollTop >= 400) return;
         paging = true;
-        older.setAttribute('data-older', '');
-        olderStatus.appendChild(el('div', 'mock-spinner'));
-        var label = el('span', 'sr-only');
-        label.textContent = 'Loading older messages';
-        olderStatus.appendChild(label);
+        if (older) {
+            older.setAttribute('data-older', '');
+            olderStatus.appendChild(el('div', 'mock-spinner'));
+            var label = el('span', 'sr-only');
+            label.textContent = 'Loading older messages';
+            olderStatus.appendChild(label);
+        }
         setTimeout(function () {
             var add = Math.min(PAGED.page || 30, HB);
             var addedH = heightBetween(HB - add, HB);
@@ -659,8 +663,10 @@
             render(true);
             container.scrollTop = top + addedH;   // the view stays on the same content
             render();
-            while (olderStatus.firstChild) olderStatus.removeChild(olderStatus.firstChild);
-            older.setAttribute('data-older', HB > 0 ? 'held' : '');
+            if (older) {
+                while (olderStatus.firstChild) olderStatus.removeChild(olderStatus.firstChild);
+                older.setAttribute('data-older', HB > 0 ? 'held' : '');
+            }
             paging = false;
         }, PAGED.ms || 190);
     }

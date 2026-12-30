@@ -5630,7 +5630,8 @@
 
     // True while the page holds part of the history back: the marker is there and fewer rows
     // are loaded than the snapshot renders, at a count where the pager has not already found the
-    // chat's start (a predicate that over-counts would otherwise page forever).
+    // chat's start (a predicate that over-counts would otherwise page again, to its stall limit, on
+    // every jump).
     function ciHistoryPartial() {
         if (!_ciRenderable || !_ciRenderable.length || !ciHistoryMarker()) return false;
         var t = ciTotalRows();
@@ -5639,8 +5640,9 @@
     }
 
     // The rows line up with the snapshot: as many rows as it renders, and the newest mounted
-    // question with a usable id at the row its path entry predicts. The pinned tail is mounted at
-    // every scroll position, so a row appended after the fetch (a new prompt) is checked too.
+    // question with a usable id ON THE PATH at the row its path entry predicts. The pinned tail is
+    // mounted at every scroll position, so that question is the snapshot's last (a prompt sent after
+    // the fetch has no path entry and is skipped; its row shifts nothing above it).
     function ciRowsMatchSnapshot(total) {
         if (!_ciRenderable || total !== _ciRenderable.length) return false;
         var rows = ciMountedRows();
@@ -5649,6 +5651,21 @@
             var p = ciRowIdPath(rows[i].el);
             if (p === null || p < 0) continue;
             return _ciRenderable[rows[i].dataIndex] === p;
+        }
+        return false;
+    }
+
+    // True when a row carries a key that names another message than path entry targetIdx (v12.23):
+    // another message's uuid, or the target question's answer ("<uuid>-hub-reply", live). A row with
+    // no key, or a key that is not uuid-shaped, says nothing: false, as before.
+    function ciRowNamesOther(rowEl, targetIdx) {
+        if (!rowEl || !rowEl.querySelectorAll || !_ciFullPath || !_ciFullPath[targetIdx]) return false;
+        var want = _ciFullPath[targetIdx].uuid;
+        var ks = rowEl.querySelectorAll('[data-turn-key]');
+        for (var i = 0; i < ks.length; i++) {
+            var k = ks[i].getAttribute('data-turn-key') || '';
+            if (!CI_UUID_RE.test(k.slice(0, 36))) continue;
+            if (k !== want) return true;
         }
         return false;
     }
@@ -5664,7 +5681,15 @@
             if (over) return;
             over = true;
             var rows = ciTotalRows();
-            if (why === 'start') _ciHistoryStartRows = rows;
+            if (why === 'start') {
+                _ciHistoryStartRows = rows;
+                // The page says nothing is left, yet fewer rows than the snapshot renders: the row
+                // predicate is wrong here (the warning the load-time line replaced on this page).
+                if (_ciRenderable && rows !== null && rows < _ciRenderable.length) {
+                    console.warn('[ACN] history: the chat\'s start is in at ' + rows + ' rows, the index predicts ' +
+                                 _ciRenderable.length + ': the renderable-entry predicate disagrees with the DOM');
+                }
+            }
             console.log('[ACN] history: paged in ' + pages + ' page(s), rows ' + rows0 + ' -> ' + rows +
                         ' of ' + (_ciRenderable ? _ciRenderable.length : '?') + ' in ' + (Date.now() - t0) +
                         ' ms, end=' + why);
@@ -5679,7 +5704,12 @@
                 if (stop) { end(stop); return; }
                 var rows = ciTotalRows();
                 if (rows === null) { end('no-rows'); return; }
-                if (rows > last) { pages++; last = rows; lastGrowth = Date.now(); idleSince = null; }
+                if (rows > last) {
+                    pages++; last = rows; lastGrowth = Date.now(); idleSince = null;
+                    // Every row was renumbered: the anchors name rows that now show other messages.
+                    // ciRecordAnchor would drop them on its own, with a NON-MONOTONIC warning per page.
+                    ciResetAnchors();
+                }
                 if (rows >= _ciRenderable.length) { end('loaded'); return; }
                 var m = ciHistoryMarker();
                 if (!m) { end('no-marker'); return; }
@@ -6732,9 +6762,13 @@
     // is noise. It also stops a superseded jump from clearing the live jump's busy flag.
     //
     // v12.23 (DEC-075): on Claude's paged page, while part of the history is held back, the jump
-    // first pages it all in (ciPageHistoryIn), then runs the settle loop (ciJumpLoop, unchanged)
-    // in the row model it was built for. Everywhere else, the mocks included, it is the loop alone.
-    // The pager owns the busy flag and the user-scroll abort for its own token, as the loop does.
+    // first pages it all in (ciPageHistoryIn), then runs the settle loop (ciJumpLoop: the v12.22 body,
+    // with two v12.23 edits that apply to every Claude jump, the head rule's guards and the
+    // in-view anchor) in the row model it was built for. Everywhere else, the mocks included, it is
+    // the loop alone. The pager owns the busy flag and the user-scroll abort for its own token, as
+    // the loop does. A failure puts the view back by its distance from the BOTTOM, taken before the
+    // paging: prepended pages change scrollTop, not what lies below the view (the loop's own
+    // restore reads scrollTop after the paging, which is the top).
     function ciJumpToFullPathIndex(targetFullPathIdx, done) {
         if (!ciHistoryPartial()) { ciJumpLoop(targetFullPathIdx, done); return; }
         var container = null;
@@ -6745,6 +6779,10 @@
         var myToken = ++_ciJumpToken;
         _ciLastJumpToken = myToken;
         orbSetJumpBusyFor(myToken, true);
+        var fromBottom = container.scrollHeight - container.scrollTop;
+        function restore() {
+            try { if (container.isConnected) ciMoveTo(container, container.scrollHeight - fromBottom); } catch (e) {}
+        }
         var userScrolled = false;
         var SCROLL_KEYS = { PageUp: 1, PageDown: 1, Home: 1, End: 1, ArrowUp: 1, ArrowDown: 1, ' ': 1 };
         function onUserScroll(e) {
@@ -6783,6 +6821,8 @@
             orbSetJumpBusyFor(myToken, false);
             if (why === 'superseded' || why === 'user' || why === 'container-gone' ||
                 why === 'hidden' || why === 'index-invalidated') {
+                // Not after the user's own scroll or a newer jump: they own the view now.
+                if (why !== 'superseded' && why !== 'user') restore();
                 try { done(false, null, why); } catch (e) {
                     console.error('[ACN] jump completion handler threw:', e);
                 }
@@ -6790,7 +6830,10 @@
             }
             // loaded, start, stalled, budget, no-marker, no-rows, threw: the loop runs on whatever is
             // in now, and fails visibly if the target is not.
-            ciJumpLoop(targetFullPathIdx, done);
+            ciJumpLoop(targetFullPathIdx, function (ok, el, reason) {
+                if (!ok && reason !== 'superseded' && reason !== 'user') restore();
+                done(ok, el, reason);
+            });
         });
     }
 
@@ -6917,7 +6960,8 @@
         var _lastProgressKey = null, _noProgressPasses = 0;
         var _entryScrollTop = container.scrollTop;
         var tJump = Date.now();
-        var HARD_CAP_MS = 5000;                  // wall-clock: no jump may exceed this
+        var HARD_CAP_MS = 5000;                  // wall-clock: no settle loop may exceed this (a paged
+                                                 // jump's paging comes first: CI_PAGE_IN_BUDGET_MS)
         trace.setTotalRows(totalRows);
 
         // Mapping uncertainty: the target's dataIndex lies in [P-U, P], always.
@@ -7022,6 +7066,8 @@
                     // Row 0 is the chat's first message only once the whole history is in: on
                     // Claude's paged page it is the oldest LOADED one, and v12.22 called Q1 found
                     // there (path 248, live). The tail is loaded at every count (v12.23, DEC-075).
+                    // The row's own key decides too (below): the count alone can be fooled (a start
+                    // found by the marker, a marker gone, rows sent after the fetch).
                     if (targetFullPathIdx === _ciRenderable[0] && !ciHistoryPartial()) exRow = 0;
                     else if (targetFullPathIdx === _ciRenderable[_ciRenderable.length - 1]) {
                         exRow = totalRows - 1;
@@ -7046,6 +7092,7 @@
                                 // attachment rows included — with that testid, so isUser is
                                 // always true there. DEC-028 again.
                                 if (exIsTail && !rows[xr].isUser) break;
+                                if (!exIsTail && ciRowNamesOther(rows[xr].el, targetFullPathIdx)) break;
                                 succeed(rows[xr], 'extreme-row'); return;
                             }
                         }
@@ -7147,11 +7194,12 @@
                             if (pairs[k].d >= clG.lo && pairs[k].d <= clG.hi) inView.push(pairs[k]);
                         }
                     }
-                    var mid = inView.length ? inView[inView.length >> 1] : pairs[pairs.length >> 1];
+                    // No pair in view: no anchor this pass (one from elsewhere would sit at the wrong px).
+                    var mid = inView.length ? inView[inView.length >> 1] : null;
                     var obsPx = Math.round(container.scrollTop);
-                    if (mid.d < targetFullPathIdx - U) {
+                    if (mid && mid.d < targetFullPathIdx - U) {
                         if (mid.d >= low.row) low = { row: mid.d, px: obsPx };
-                    } else if (mid.d > targetFullPathIdx) {
+                    } else if (mid && mid.d > targetFullPathIdx) {
                         if (mid.d <= high.row) high = { row: mid.d, px: obsPx };
                     }
                     var maxPx = Math.max(0, container.scrollHeight - container.clientHeight);

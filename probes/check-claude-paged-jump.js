@@ -1,7 +1,7 @@
 // Checks for Claude's paged history (v12.23, DEC-075): jumps, bookmarks and answer flags when the page
 // holds older messages back.
 //
-// Run: node probes/check-claude-paged-jump.js [--browser chromium|firefox|webkit|all] [-j N] [--only J1,J4] [--quiet]
+// Run: node probes/check-claude-paged-jump.js [--browser chromium|firefox|webkit|all] [-j N] [--only PJ1,PJ4] [--quiet]
 //      ACN_SCRIPT=/path/to/other.user.js node probes/check-claude-paged-jump.js   (v12.22: every [new] check fails)
 // Exits non-zero on any failed check or invalid run. CI runs it through check-claude-far-jump.js, which calls
 // runEngine() after its own checks on each engine (so .github/scripts/probe-lanes.sh is unchanged).
@@ -26,7 +26,7 @@
 // The fixture: the virtualizing mock with 140 questions (280 rows) and its pagedHistory knob (first 32,
 // pages of 30, 190 ms each, the data-older marker and the 400 px trigger, all from the live measurement),
 // the row heights of the live chat (probes/fixtures/claude-row-heights-3d7b6dc1.json, every row measured
-// by a sweep) with the live estimate for an unmeasured row (287,141 px / 280 rows = 1025 px), the last 4
+// by a sweep) with the live estimate for an unmeasured row (287,141 px / 280 rows = 1025.5, rounded to 1026 px), the last 4
 // rows pinned at the end of the scroll height (live: rows 276-279 mounted at every position), a 3-row
 // window (live: the cluster 165-167 where the first aim for Q70 landed), the October answer markup with its
 // activity line (answers never match their payload text, as live), and the December keys: a question's
@@ -36,30 +36,34 @@
 // Preconditions (INVALID, not FAIL; they describe the fixture and the harness only):
 //   P1  the index is ready and the page is visible
 //   P2  Navigate lists 140 and the target's item exists (nav runs); the seeded card is the only one (bm runs)
-//   P3  at click time: the start position holds (the bottom, or the top for J3), and the mock holds the
-//       target back (J1, J2, J5, J6) or holds nothing back (J3, J4, J7)
+//   P3  at click time: the start position holds (the bottom, or the top for PJ3), and the mock holds the
+//       target back (PJ1, PJ2, PJ5, PJ6) or holds nothing back (PJ3, PJ4, PJ7)
 // Checks (each on a fresh page, one click; [new] fails on v12.22, [guard] passes on both):
-//   J1  [new]   Navigate to Q1 from the bottom of a fresh load: Q1's bubble (found by its turn key) is in
+//   PJ1  [new]   Navigate to Q1 from the bottom of a fresh load: Q1's bubble (found by its turn key) is in
 //               view once the view has been still for 800 ms, still in view 1.5 s later, no toast
-//   J2  [new]   the same for Q70
-//   J3  [guard] the whole history loaded, from the top: Navigate to Q140 (mounted, pinned) lands it
-//   J4  [new]   the whole history loaded and scrolled through by hand (every row measured), from the
+//   PJ2  [new]   the same for Q70
+//   PJ3  [guard] the whole history loaded, from the top: Navigate to Q140 (mounted, pinned) lands it
+//   PJ4  [new]   the whole history loaded and scrolled through by hand (every row measured), from the
 //               bottom: Navigate to Q70 lands it. With the live heights the first aim lands on rows
 //               164-166, 27 past the target, as live (165-167), where v12.22 anchored on the tail
-//   J5  [new]   the Q#1 bookmark card (a seeded schema-2 record keyed by the message uuid), from the bottom
+//   PJ5  [new]   the Q#1 bookmark card (a seeded schema-2 record keyed by the message uuid), from the bottom
 //               of a fresh load, lands Q1
-//   J6  [new]   the answer bookmark to A70 (seeded, bound by uuid), from the bottom of a fresh load, lands
+//   PJ6  [new]   the answer bookmark to A70 (seeded, bound by uuid), from the bottom of a fresh load, lands
 //               A70's answer (its top in view)
-//   J7  [new]   the whole history loaded by hand: A70's answer, mounted, is placed (its flag's host
+//   PJ7  [new]   the whole history loaded by hand: A70's answer, mounted, is placed (its flag's host
 //               carries its uuid in data-acn-bookmarked, not "<hash>@<row>"), and a flag clicked on it
 //               makes a card labelled "Answer to Q#70". Read before the click: the click refetches the
 //               index for an unplaced answer, and a rebuild resets the row count on v12.22 too
-//   J8  [new]   J1's jump logs one "[ACN] history: paged in ... end=loaded" line (the evidence on a user's
+//   PJ8  [new]   PJ1's jump logs one "[ACN] history: paged in ... end=loaded" line (the evidence on a user's
 //               console of what the pager did)
-//   J9  [new]   older pages never arrive (the mock's page takes 60 s; its spinner shows): Navigate to Q1
-//               from the bottom fails visibly, a toast and no resolved jump, instead of calling the oldest
+//   PJ9  [new]   older pages never arrive (the mock's page takes 60 s; its spinner shows): Navigate to Q1
+//               from the bottom fails visibly, a toast, no resolved jump, and the view back at the bottom where
+//               it started (within 50 px), instead of calling the oldest
 //               LOADED row Q1 (v12.22 called row 0 Q1 with no toast; v12.23 pages for 4 s, then the loop
 //               must not resolve the head by construction on a partial history)
+//   PJ10 [new]  the same paging with no marker in the feed (markup drift): Navigate to Q1 from the bottom
+//               lands Q1, or fails visibly with a toast and nothing resolved; never row 0 of the loaded part
+//               called Q1 (with no marker the count cannot see the paging: only the row's own key can)
 //   E           no page errors in any run
 //
 // CONTEXT of these results: Playwright <engine>, page realm, headless, this machine; the userscript inlined
@@ -168,7 +172,7 @@ const MEASURE = `(function (a) {
             : (keyed[0].closest('[data-index]') || keyed[0]).querySelector('[data-testid="assistant-message"]');
     }
     var mv = window.__mockVirtualization;
-    var out = { scrollTop: Math.round(sc.scrollTop), clientHeight: sc.clientHeight, keyed: keyed.length, mounted: !!node,
+    var out = { scrollTop: Math.round(sc.scrollTop), max: sc.scrollHeight - sc.clientHeight, clientHeight: sc.clientHeight, keyed: keyed.length, mounted: !!node,
                 inView: false, offTop: null, heldBack: mv.heldBack(), toasts: window.__acn.toasts.slice(),
                 visible: document.visibilityState };
     if (node) {
@@ -182,14 +186,15 @@ const MEASURE = `(function (a) {
 })`;
 
 const RUNS = [
-    { id: 'NAV1', checks: ['J1', 'J8'], via: 'nav', turn: 1, start: 'bottom', held: true },
-    { id: 'NAV70', checks: ['J2'], via: 'nav', turn: 70, start: 'bottom', held: true },
-    { id: 'NAV140T', checks: ['J3'], via: 'nav', turn: 140, start: 'top', loadAll: true },
-    { id: 'NAV70L', checks: ['J4'], via: 'nav', turn: 70, start: 'bottom', loadAll: true, measureAll: true },
-    { id: 'BMQ1', checks: ['J5'], via: 'bookmark', turn: 1, start: 'bottom', held: true },
-    { id: 'BMA70', checks: ['J6'], via: 'bookmark', turn: 70, answer: true, start: 'bottom', held: true },
-    { id: 'FLAG70', checks: ['J7'], via: 'flag', turn: 70, answer: true, start: 'none', loadAll: true },
-    { id: 'STALL1', checks: ['J9'], via: 'nav', turn: 1, start: 'bottom', held: true, stall: true },
+    { id: 'NAV1', checks: ['PJ1', 'PJ8'], via: 'nav', turn: 1, start: 'bottom', held: true },
+    { id: 'NAV70', checks: ['PJ2'], via: 'nav', turn: 70, start: 'bottom', held: true },
+    { id: 'NAV140T', checks: ['PJ3'], via: 'nav', turn: 140, start: 'top', loadAll: true },
+    { id: 'NAV70L', checks: ['PJ4'], via: 'nav', turn: 70, start: 'bottom', loadAll: true, measureAll: true },
+    { id: 'BMQ1', checks: ['PJ5'], via: 'bookmark', turn: 1, start: 'bottom', held: true },
+    { id: 'BMA70', checks: ['PJ6'], via: 'bookmark', turn: 70, answer: true, start: 'bottom', held: true },
+    { id: 'FLAG70', checks: ['PJ7'], via: 'flag', turn: 70, answer: true, start: 'none', loadAll: true },
+    { id: 'STALL1', checks: ['PJ9'], via: 'nav', turn: 1, start: 'bottom', held: true, stall: true },
+    { id: 'NOMARK1', checks: ['PJ10'], via: 'nav', turn: 1, start: 'bottom', held: true, noMarker: true },
 ];
 
 async function runEngine(engine, opts) {
@@ -313,7 +318,8 @@ async function runEngine(engine, opts) {
                     msgIndex: R.turn - 1, createdAt: 1792898179730, platform: 'claude.ai',
                     pendingHash: null, pendingSender: null, pendingOrdinal: -1, pendingRow: -1 }] };
         }
-        const o = await openPage(seed, R.stall ? Object.assign({}, mockConfig, { pagedHistory: { first: 32, page: 30, ms: 60000 } }) : null);
+        const o = await openPage(seed, R.stall ? Object.assign({}, mockConfig, { pagedHistory: { first: 32, page: 30, ms: 60000 } })
+            : R.noMarker ? Object.assign({}, mockConfig, { pagedHistory: { first: 32, page: 30, ms: 190, noMarker: true } }) : null);
         const res = { R, errors: o.errors, logs: o.logs };
         try {
             const rd = await ready(o.page, o.logs);
@@ -416,7 +422,7 @@ async function runEngine(engine, opts) {
         if (id === 'FLAG70') {
             if (!r.cards) return;
             const want = uuidFor(rowOfQ(70) + 1);
-            check('J7', '[new] the whole history loaded by hand: A70\'s mounted answer is placed (its uuid, not <hash>@<row>), and its flag makes "Answer to Q#70"',
+            check('PJ7', '[new] the whole history loaded by hand: A70\'s mounted answer is placed (its uuid, not <hash>@<row>), and its flag makes "Answer to Q#70"',
                 r.identity === want && r.flagged === 'clicked' && r.cards.length === 1 && r.cards[0] === 'Answer to Q#70',
                 'identity=' + (r.identity === want ? 'its uuid' : JSON.stringify(r.identity)) + ' flag=' + r.flagged + ' cards=' + JSON.stringify(r.cards));
             return;
@@ -424,26 +430,32 @@ async function runEngine(engine, opts) {
         if (!r.m) return;
         const det = desc(r);
         if (id === 'NAV1') {
-            check('J1', '[new] Navigate to Q1 from the bottom of a fresh load (32 of 280 rows loaded): Q1 in view and staying, no toast',
+            check('PJ1', '[new] Navigate to Q1 from the bottom of a fresh load (32 of 280 rows loaded): Q1 in view and staying, no toast',
                 landed(r), det);
             const paged = r.newLogs.filter((l) => /^\[ACN\] history: paged in /.test(l));
-            check('J8', '[new] the same jump logs one "[ACN] history: paged in ... end=loaded" line',
+            check('PJ8', '[new] the same jump logs one "[ACN] history: paged in ... end=loaded" line',
                 paged.length === 1 && / end=loaded$/.test(paged[0]), JSON.stringify(paged));
         } else if (id === 'NAV70') {
-            check('J2', '[new] Navigate to Q70 from the bottom of a fresh load: Q70 in view and staying, no toast', landed(r), det);
+            check('PJ2', '[new] Navigate to Q70 from the bottom of a fresh load: Q70 in view and staying, no toast', landed(r), det);
         } else if (id === 'NAV140T') {
-            check('J3', '[guard] the whole history loaded, from the top: Navigate to Q140 lands it, no toast', landed(r), det);
+            check('PJ3', '[guard] the whole history loaded, from the top: Navigate to Q140 lands it, no toast', landed(r), det);
         } else if (id === 'NAV70L') {
-            check('J4', '[new] the whole history loaded and scrolled through by hand, from the bottom: Navigate to Q70 lands it, no toast', landed(r), det);
+            check('PJ4', '[new] the whole history loaded and scrolled through by hand, from the bottom: Navigate to Q70 lands it, no toast', landed(r), det);
         } else if (id === 'BMQ1') {
-            check('J5', '[new] the Q#1 bookmark card from the bottom of a fresh load lands Q1, no toast', landed(r), det);
+            check('PJ5', '[new] the Q#1 bookmark card from the bottom of a fresh load lands Q1, no toast', landed(r), det);
         } else if (id === 'STALL1') {
             const toasted = r.m2.toasts.some((t) => /not currently rendered/.test(t.text));
-            check('J9', '[new] older pages never arrive: Navigate to Q1 from the bottom shows the toast and resolves nothing (not row 0 of the loaded part)',
-                r.clicked && toasted && r.resolved === null && !r.m2.inView,
-                'resolved=' + JSON.stringify(r.resolved) + ' ' + det);
+            check('PJ9', '[new] older pages never arrive: Navigate to Q1 from the bottom shows the toast and resolves nothing (not row 0 of the loaded part)',
+                r.clicked && toasted && r.resolved === null && !r.m2.inView && r.m2.max - r.m2.scrollTop <= 50,
+                'resolved=' + JSON.stringify(r.resolved) + ' view ' + (r.m2.max - r.m2.scrollTop) + ' px above the bottom (started at it) ' + det);
+        } else if (id === 'NOMARK1') {
+            // Without the marker nothing pages first; the loop's own move to the top may load pages. Either Q1
+            // is really landed, or the jump fails visibly: never row 0 of a partial page called Q1.
+            const toasted = r.m2.toasts.some((t) => /not currently rendered/.test(t.text));
+            check('PJ10', '[new] the marker gone (markup drift): Navigate to Q1 from the bottom lands Q1, or fails visibly; it never calls row 0 of the loaded part Q1',
+                r.clicked && (landed(r) || (toasted && r.resolved === null)), 'resolved=' + JSON.stringify(r.resolved) + ' ' + det);
         } else if (id === 'BMA70') {
-            check('J6', '[new] the A70 answer bookmark from the bottom of a fresh load lands its answer, no toast', landed(r), det);
+            check('PJ6', '[new] the A70 answer bookmark from the bottom of a fresh load lands its answer, no toast', landed(r), det);
         }
     }
 
@@ -461,13 +473,13 @@ async function runEngine(engine, opts) {
     await Promise.all(Array.from({ length: Math.min(opts.jobs, runs.length) }, worker));
     results.sort((a, b) => RUNS.indexOf(a.R) - RUNS.indexOf(b.R)).forEach((r) => {
         // PAGED_LOGS=1: the run's own [ACN] lines (debugging a check, not part of any verdict).
-        if (process.env.PAGED_LOGS) (r.logs || []).filter((l) => /^\[ACN/.test(l)).forEach((l) => lines.push({ id: 'J0', text: '    ' + r.R.id + ': ' + l }));
+        if (process.env.PAGED_LOGS) (r.logs || []).filter((l) => /^\[ACN/.test(l)).forEach((l) => lines.push({ id: 'PJ0', text: '    ' + r.R.id + ': ' + l }));
         judge(r);
         r.errors.forEach((e) => pageErrors.push(r.R.id + ': ' + e));
     });
     check('E', 'no page errors in any run', pageErrors.length === 0, pageErrors.slice(0, 2).join(' / '));
     await browser.close();
-    const order = (l) => { const m = /^([PJE])(\d*)/.exec(l.id); return m ? ({ P: 0, J: 100, E: 1000 }[m[1]] + (+m[2] || 0)) : 500; };
+    const order = (l) => { const m = /^(PJ|P|E)(\d*)/.exec(l.id); return m ? ({ P: 0, PJ: 100, E: 1000 }[m[1]] + (+m[2] || 0)) : 500; };
     lines.sort((a, b) => order(a) - order(b)).forEach((l) => console.log(l.text));
     if (invalid) console.log('\n' + invalid + ' run(s) INVALID: their checks did not run');
     const secs = ((Date.now() - t00) / 1000).toFixed(1);
@@ -484,7 +496,7 @@ if (require.main === module) (async () => {
     const arg = (n) => (argv.indexOf(n) !== -1 ? argv[argv.indexOf(n) + 1] : null);
     const b = arg('--browser') || 'chromium';
     const engines = b === 'all' ? ['chromium', 'firefox', 'webkit'] : b.split(',');
-    const ALL = ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9'];
+    const ALL = ['PJ1', 'PJ2', 'PJ3', 'PJ4', 'PJ5', 'PJ6', 'PJ7', 'PJ8', 'PJ9', 'PJ10'];
     const only = arg('--only') ? arg('--only').split(',') : null;
     if (engines.some((e) => ['chromium', 'firefox', 'webkit'].indexOf(e) === -1)) {
         console.log('INVALID: --browser takes chromium, firefox, webkit or all; got ' + b);
