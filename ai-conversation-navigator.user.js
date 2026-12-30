@@ -5551,6 +5551,7 @@
         }
         _ciPredicateWarned = false;
         _ciRowsAtBuild = null;   // re-measured by the next scan for THIS generation
+        _ciHistoryStartRows = null;
     }
 
     function ciResetAnchors() {
@@ -5567,15 +5568,141 @@
         var total = ciTotalRows();
         if (!total) return;
         if (_ciRowsAtBuild === null) _ciRowsAtBuild = total;
-        if (_ciPredicateWarned) return;
+        if (_ciPredicateWarned) {
+            // Claude's paged history (v12.23, DEC-075): the count taken at load was the first
+            // page's, not a predicate failure. Once every row is in and the newest keyed question
+            // sits at its predicted row, the rows line up with the index again, and the snapshot's
+            // row count is the whole history's: answers loaded later are placed, and the new-turn
+            // boundary moves past the old rows. Only on the paged page, and only after the count
+            // grew, so a predicate caught wrong elsewhere stays caught.
+            if (ciHistoryMarker() && total > _ciRowsAtBuild && ciRowsMatchSnapshot(total)) {
+                _ciPredicateWarned = false;
+                _ciRowsAtBuild = total;
+                console.log('[ACN] history: all ' + total + ' rows loaded; the rows line up with the index again');
+            }
+            return;
+        }
         if (_ciRenderable.length !== total) {
             _ciPredicateWarned = true;
+            if (ciHistoryMarker() && total < _ciRenderable.length) {
+                console.log('[ACN] history: the page holds older messages back (' + total + ' of ' +
+                            _ciRenderable.length + ' rows loaded); a jump pages them in first');
+                return;
+            }
             console.warn('[ACN] renderable-entry predicate disagrees with the DOM: ' +
                 'predicted ' + _ciRenderable.length + ' rendered rows, aria-setsize reports ' +
                 total + ' (path length ' + (_ciFullPath ? _ciFullPath.length : '?') + '). ' +
                 'Falling back to measured anchors, which override the prediction. If you ' +
                 'see this, the stop_reason predicate needs revisiting.');
         }
+    }
+
+    // ── Claude's paged history (v12.23, DEC-075) ─────────────────────────────────────────────
+    // Measured live [Chrome + Tampermonkey 5.5, the owner's profile, visible tab, chat 3d7b6dc1,
+    // 280 path entries, 2026-12-29]: Claude no longer puts the whole conversation in its
+    // virtualizer. A load holds the last 32 messages (aria-setsize 32, rows 0-31). Each time the
+    // view comes within 400 px of the top (the marker's data-loads-older-within) the page fetches
+    // about 30 older messages (ConversationService/ReadConversationHistory) and prepends them,
+    // numbering every row from 0 again, and keeps the view on the same content. The feed's
+    // [data-older] child reads "held" while older history waits, "" with a spinner in its
+    // role="status" while a page loads, and "" with an empty status once nothing is left. Kept at
+    // the top, all 280 rows were in after 8 pages and about 1.6 s.
+    //
+    // The settle loop's row model (data-index = position among the rendered entries) holds only
+    // once the whole history is in; on a partial page row 0 is the oldest LOADED message, so
+    // v12.22 called Q1 found at row 0 (path 248) and refused a middle target it could not reach.
+    // A jump therefore pages the history in first (ciJumpToFullPathIndex).
+    var _ciHistoryStartRows = null;   // the row count at which the pager saw the chat's start
+    var CI_PAGE_IN_POLL_MS   = 50;
+    var CI_PAGE_IN_IDLE_MS   = 300;   // the marker says "nothing left" this long: the start is in
+    var CI_PAGE_IN_STALL_MS  = 4000;  // no page arrives this long (measured: 0.2-0.9 s each): stop
+    var CI_PAGE_IN_BUDGET_MS = 30000; // the whole pager
+
+    // The feed's own history marker, or null (older markup, the mocks by default).
+    function ciHistoryMarker() {
+        var f = ciFeedRoot();
+        if (!f || f === document || !f.children) return null;
+        for (var i = 0; i < f.children.length; i++) {
+            if (f.children[i].hasAttribute && f.children[i].hasAttribute('data-older')) return f.children[i];
+        }
+        return null;
+    }
+
+    // True while the page holds part of the history back: the marker is there and fewer rows
+    // are loaded than the snapshot renders, at a count where the pager has not already found the
+    // chat's start (a predicate that over-counts would otherwise page forever).
+    function ciHistoryPartial() {
+        if (!_ciRenderable || !_ciRenderable.length || !ciHistoryMarker()) return false;
+        var t = ciTotalRows();
+        if (t === null || t >= _ciRenderable.length) return false;
+        return _ciHistoryStartRows !== t;
+    }
+
+    // The rows line up with the snapshot: as many rows as it renders, and the newest mounted
+    // question with a usable id at the row its path entry predicts. The pinned tail is mounted at
+    // every scroll position, so a row appended after the fetch (a new prompt) is checked too.
+    function ciRowsMatchSnapshot(total) {
+        if (!_ciRenderable || total !== _ciRenderable.length) return false;
+        var rows = ciMountedRows();
+        for (var i = rows.length - 1; i >= 0; i--) {
+            if (!rows[i].isUser) continue;
+            var p = ciRowIdPath(rows[i].el);
+            if (p === null || p < 0) continue;
+            return _ciRenderable[rows[i].dataIndex] === p;
+        }
+        return false;
+    }
+
+    // Pages Claude's older history in: keeps the view at the top until every row is loaded, the
+    // marker says nothing is left, no page comes for CI_PAGE_IN_STALL_MS, or the budget is spent.
+    // abortWhy() names a reason to stop (superseded, user, hidden...) or returns null. Writes
+    // scrollTop only (DEC-024: no synthetic scroll event). done(why) is called exactly once.
+    function ciPageHistoryIn(container, abortWhy, done) {
+        var t0 = Date.now(), rows0 = ciTotalRows() || 0, last = rows0, lastGrowth = t0;
+        var idleSince = null, pages = 0, over = false;
+        function end(why) {
+            if (over) return;
+            over = true;
+            var rows = ciTotalRows();
+            if (why === 'start') _ciHistoryStartRows = rows;
+            console.log('[ACN] history: paged in ' + pages + ' page(s), rows ' + rows0 + ' -> ' + rows +
+                        ' of ' + (_ciRenderable ? _ciRenderable.length : '?') + ' in ' + (Date.now() - t0) +
+                        ' ms, end=' + why);
+            if (why === 'loaded' || why === 'start') {
+                try { ciValidatePredicate(); } catch (e) {}
+            }
+            done(why);
+        }
+        function poll() {
+            try {
+                var stop = abortWhy();
+                if (stop) { end(stop); return; }
+                var rows = ciTotalRows();
+                if (rows === null) { end('no-rows'); return; }
+                if (rows > last) { pages++; last = rows; lastGrowth = Date.now(); idleSince = null; }
+                if (rows >= _ciRenderable.length) { end('loaded'); return; }
+                var m = ciHistoryMarker();
+                if (!m) { end('no-marker'); return; }
+                var held = m.getAttribute('data-older') === 'held';
+                var spin = m.querySelector('[role="status"]');
+                if (!held && !(spin && spin.children.length)) {
+                    if (idleSince === null) idleSince = Date.now();
+                    else if (Date.now() - idleSince >= CI_PAGE_IN_IDLE_MS) { end('start'); return; }
+                } else {
+                    idleSince = null;
+                }
+                var now = Date.now();
+                if (now - lastGrowth > CI_PAGE_IN_STALL_MS) { end('stalled'); return; }
+                if (now - t0 > CI_PAGE_IN_BUDGET_MS) { end('budget'); return; }
+                if (container.scrollTop > 0) ciMoveTo(container, 0);
+            } catch (e) {
+                console.error('[ACN] history pager threw:', e);
+                end('threw');
+                return;
+            }
+            setTimeout(poll, CI_PAGE_IN_POLL_MS);
+        }
+        poll();
     }
 
     // Records a MEASURED pair. Rejects only a genuinely broken mapping — a non-monotonic
@@ -6603,7 +6730,71 @@
     // must not show "not currently rendered" for an abort: the user either started
     // another jump or scrolled deliberately, and a failure toast for their own action
     // is noise. It also stops a superseded jump from clearing the live jump's busy flag.
+    //
+    // v12.23 (DEC-075): on Claude's paged page, while part of the history is held back, the jump
+    // first pages it all in (ciPageHistoryIn), then runs the settle loop (ciJumpLoop, unchanged)
+    // in the row model it was built for. Everywhere else, the mocks included, it is the loop alone.
+    // The pager owns the busy flag and the user-scroll abort for its own token, as the loop does.
     function ciJumpToFullPathIndex(targetFullPathIdx, done) {
+        if (!ciHistoryPartial()) { ciJumpLoop(targetFullPathIdx, done); return; }
+        var container = null;
+        try { container = ciFindScrollContainerStable(); } catch (e) { container = null; }
+        // The loop reports these itself (and traces them).
+        if (!container || document.visibilityState !== 'visible') { ciJumpLoop(targetFullPathIdx, done); return; }
+
+        var myToken = ++_ciJumpToken;
+        _ciLastJumpToken = myToken;
+        orbSetJumpBusyFor(myToken, true);
+        var userScrolled = false;
+        var SCROLL_KEYS = { PageUp: 1, PageDown: 1, Home: 1, End: 1, ArrowUp: 1, ArrowDown: 1, ' ': 1 };
+        function onUserScroll(e) {
+            if (!e || !e.isTrusted) return;
+            if (e.type === 'keydown') {
+                var t = e.target;
+                if (t && (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' ||
+                          t.getAttribute && t.getAttribute('role') === 'textbox')) return;
+                if (!SCROLL_KEYS[e.key]) return;
+            }
+            userScrolled = true;
+        }
+        container.addEventListener('wheel', onUserScroll, { passive: true });
+        container.addEventListener('touchstart', onUserScroll, { passive: true });
+        container.addEventListener('mousedown', onUserScroll, { passive: true });
+        document.addEventListener('keydown', onUserScroll, true);
+        function cleanup() {
+            container.removeEventListener('wheel', onUserScroll);
+            container.removeEventListener('touchstart', onUserScroll);
+            container.removeEventListener('mousedown', onUserScroll);
+            document.removeEventListener('keydown', onUserScroll, true);
+        }
+        ciPre('history: paging in before the jump to p=' + targetFullPathIdx + ' (' + ciTotalRows() + ' of ' +
+              _ciRenderable.length + ' rows loaded)');
+        ciPageHistoryIn(container, function () {
+            if (myToken !== _ciJumpToken) return 'superseded';
+            if (userScrolled) return 'user';
+            if (!container.isConnected) return 'container-gone';
+            if (document.visibilityState !== 'visible') return 'hidden';
+            if (!ciIsReady() || !_ciFullPath || !_ciRenderable || targetFullPathIdx >= _ciFullPath.length) {
+                return 'index-invalidated';
+            }
+            return null;
+        }, function (why) {
+            cleanup();
+            orbSetJumpBusyFor(myToken, false);
+            if (why === 'superseded' || why === 'user' || why === 'container-gone' ||
+                why === 'hidden' || why === 'index-invalidated') {
+                try { done(false, null, why); } catch (e) {
+                    console.error('[ACN] jump completion handler threw:', e);
+                }
+                return;
+            }
+            // loaded, start, stalled, budget, no-marker, no-rows, threw: the loop runs on whatever is
+            // in now, and fails visibly if the target is not.
+            ciJumpLoop(targetFullPathIdx, done);
+        });
+    }
+
+    function ciJumpLoop(targetFullPathIdx, done) {
         var finishedOnce = false;
         // Boxed so safeDone (defined before myToken is assigned) can read it later.
         var myTokenRef = { v: 0 };
@@ -6828,7 +7019,10 @@
                     _ciFullPath[targetFullPathIdx].sender === 'human') {
                     var exRow = null;
                     var exIsTail = false;
-                    if (targetFullPathIdx === _ciRenderable[0]) exRow = 0;
+                    // Row 0 is the chat's first message only once the whole history is in: on
+                    // Claude's paged page it is the oldest LOADED one, and v12.22 called Q1 found
+                    // there (path 248, live). The tail is loaded at every count (v12.23, DEC-075).
+                    if (targetFullPathIdx === _ciRenderable[0] && !ciHistoryPartial()) exRow = 0;
                     else if (targetFullPathIdx === _ciRenderable[_ciRenderable.length - 1]) {
                         exRow = totalRows - 1;
                         exIsTail = true;
@@ -6941,7 +7135,19 @@
                     nudges = 0;
                     // Pairs exist but the target is far: GEOMETRY miss, not mapping.
                     // Anchor the interpolation with what we actually observed.
-                    var mid = pairs[pairs.length >> 1];
+                    // The anchor is a pair from the cluster IN VIEW, never from the pinned tail
+                    // (v12.23, DEC-075): obsPx is where the view is, and the tail sits at the end of
+                    // the scroll height. Live, with the answers' ids gone (their data-turn-key is no
+                    // longer a uuid) a 3-row cluster held one pair and the tail two, so the median was
+                    // tail row 276 placed at the view's 145,112 px; every move then halved toward the
+                    // top and Q70 ended no-progress near row 22, 3 of 3 with the history loaded.
+                    var clG = ciSelectCluster(container, rows), inView = [];
+                    if (clG) {
+                        for (k = 0; k < pairs.length; k++) {
+                            if (pairs[k].d >= clG.lo && pairs[k].d <= clG.hi) inView.push(pairs[k]);
+                        }
+                    }
+                    var mid = inView.length ? inView[inView.length >> 1] : pairs[pairs.length >> 1];
                     var obsPx = Math.round(container.scrollTop);
                     if (mid.d < targetFullPathIdx - U) {
                         if (mid.d >= low.row) low = { row: mid.d, px: obsPx };
@@ -7175,6 +7381,7 @@
         // route change renumbers everything, so carrying them over would map confidently
         // into the wrong conversation.
         _ciRenderable     = null;
+        _ciHistoryStartRows = null;
         ciResetAnchors();
         // Conversation-scoped runtime state must not leak across a switch
         // (post-closure Codex, two findings):
