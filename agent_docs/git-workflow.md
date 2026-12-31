@@ -88,6 +88,8 @@ asking; stop only if they said they are using Chrome at that moment.
 
 - Bump `ACN_VERSION` constant in the userscript when making releases
 - Also update the `@version` field in the userscript header block
+- Also update the version badge at the top of `README.md` (`img.shields.io/badge/version-<N>`): v12.23 and v12.24
+  shipped with it still at 12.22
 - Keep CHANGELOG.md updated with version history
 
 ## Commit Conventions
