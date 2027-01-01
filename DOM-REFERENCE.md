@@ -1068,7 +1068,34 @@ AI messages use `items-start` on element B, no `user` class on the bubble, `roun
 **Inspected:** Feb 16, 2026 (live site); turn internals re-measured **Jul 30, 2026** (Chromium,
 page realm, live site, owner's account, visible tab — ACN installed in the measurement browser,
 version unknown; probes read raw DOM and the findings below are Gemini's own nodes)
-**Selector:** `div.query-text`
+**Selector:** `div.query-text`; on the rebuilt page `[data-testid="user-prompt-content"]`
+
+### December 2026: a rebuilt page beside the old one (v12.25)
+
+**Two pages are live at once.** Measured 2026-12-31: Navi Mac's Chrome (test account, the three-question chat, Navi
+12.24, a structure capture and an id check) got the rebuilt page; the owner's Chrome (v12.24, a 32-question chat) still
+got the page described below. Which account gets which, and for how long, is not known.
+
+```
+div[data-chat-scrollport]                      the scroller (overflow-y scroll; not reversed)
+  div > article > h1 + div
+    div                                        one per turn; the newest: data-testid="latest-turn-exchange"
+      div
+        section[data-test-id="user-query"]
+          div[data-testid="user-prompt-bubble"] > div[data-testid="user-prompt-content"] > p
+        section[data-test-id="model-response"][data-turn-status="settled"]
+          div[data-model-response-turn-id="r_<16 hex>"][data-highlight-to-ask-turn-id="r_<16 hex>"]
+```
+
+- **The turn's id is on the answer only.** It equals the history read's id, 3 of 3 in order; the question's text equals
+  the history's 3 of 3, and the answers' lengths 3 of 3. So saved bookmarks keep their keys.
+- **Gone:** `div.conversation-container`, `infinite-scroller.chat-history`, `div.query-text`, `model-response`. The class
+  names are hashed: Navi uses none of them.
+- `data-turn-content-visibility="auto"` is on every section but the newest turn's: heights off screen are estimates.
+- The history read (`hNvQHb`) is unchanged: the index was ready with 3 entries on the rebuilt page too.
+- **Not measured:** how it loads older turns and how many at a time (the test chat has three), an uploaded image's markup,
+  a turn whose answer was stopped or failed (Navi expects no id there), and its chat input, which is a new editor that
+  `findChatInput` does not find (inserting text falls back to the clipboard).
 
 ### November 2026: Experiment 1's structure captures (measured live: 8 browser × OS pairs, free test accounts, Navi 12.19 installed, checker 0.3.2, one 3-question chat at `/app/<16 hex>`, text replaced by filler, 2026-11-18/19)
 
@@ -1472,6 +1499,15 @@ AI messages have NO `self-end` or `bg-token-bg-tertiary`. They use `markdown pro
 ---
 
 ## Perplexity
+
+### December 2026: the thread read answers 403 to the test account (v12.25, no change in Navi)
+
+Measured 2026-12-31 with Navi 12.24. Navi Mac's Chrome, test account, a three-question chat at `/session/<uuid>`:
+`GET /rest/thread/<uuid>?limit=50&from_first=true` answers **403** through `GM_xmlhttpRequest` and through `fetch`.
+The page itself made no read of that path that was seen, although it showed the three questions: how it gets them is not
+known. Its other reads answered 200 (`/rest/billing/quota`: 403). No challenge page was seen. The same day the owner's Chrome, own account, got **200** with `entries` for three threads, all
+`/session/<uuid>` too, so the address kind is not the cause. Why the test account is refused is **not known**. Navi then
+lists the questions on the page and says that the full history is unavailable.
 
 ### November 2026: Experiment 1's structure captures (measured live: 8 browser × OS pairs, free test accounts, Navi 12.19 installed, checker 0.3.2, one 3-question chat at `/session/<uuid>`, text replaced by filler, 2026-11-18/19)
 

@@ -49,7 +49,82 @@ if (name === 'check-gemini-index.js') {
     i13 = one(i13, 'await loadPages(h);', "await loadPages(h); await h.page.evaluate(\"window.__mockGemini.userScroll('top')\"); await sleep(9500);");
     i13b = one(i13b, 'reads "Q#6" at once (as v12.18)', 'reads "Q#\u2026" (the rebuilt page: the start is not proven yet), never "Q#?"');
     i13b = one(i13b, "labels.join('|') === 'Q#6'", "labels.join('|') === 'Q#\u2026'");
+    // v12.25's review (Tier 2): a question with no answer has no id on this page.
+    const own = `
+    await seq(fixture(['N1'], async (r) => {
+        const h = await open(r, ['N1'], C32, { noAnswer: { 30: true } });
+        if (!h) return;
+        await h.openNav();
+        const v0 = await h.waitReady(32, 8000);
+        await sleep(2000);
+        const v = await h.nav();
+        await h.page.evaluate("window.__mockGemini.userScroll('bottom')");
+        await h.page.evaluate(() => { const q = document.querySelectorAll('[data-acn-role="nav-item"]')[29]; if (q) q.click(); });
+        await h.settle(30000, 1500);
+        const s = await h.page.evaluate(() => {
+            const b = document.querySelector('[data-mock-turn="30"] [data-testid="user-prompt-content"]').getBoundingClientRect();
+            return { inView: b.bottom > 0 && b.top < innerHeight, toasts: (window.__acnToasts || []).slice() };
+        });
+        r.check('N1', 'new', 'turn 30 has no answer, so no id: the index stays ready and "ok" with 32 listed, one read, and its question is jumped to',
+                v0.count === '32' && v.count === '32' && v.check === 'ok' && v.banner === null && h.hits.length === 1 && s.inView && !s.toasts.length,
+                fmt(v) + ' reads=' + h.hits.length + ' landing=' + JSON.stringify(s));
+        await h.close();
+    }));
+    await seq(fixture(['N2'], async (r) => {
+        const SENT = 'A question whose answer never starts, about Roche limits?';
+        const h = await open(r, ['N2'], C32, { noAnswer: { 33: true } });
+        if (!h) return;
+        await h.openNav();
+        const v0 = await h.waitReady(32, 8000);
+        const c0 = (await h.calls()).list.length;
+        await h.page.evaluate((t) => window.__mockGemini.send(t), SENT);
+        await sleep(8000);
+        const early = (await h.calls()).list.length - c0;
+        const v = await h.until((x) => x.count === '33', 40000, 300);
+        await sleep(25000);
+        const late = (await h.calls()).list.length - c0, w = await h.nav();
+        r.check('N2', 'new', 'a question sent whose answer never starts: no read in the first 8 s, then exactly one; 33 listed, it last, index "ok", and no further read 25 s later',
+                v0.count === '32' && early === 0 && v.count === '33' && v.items[32] === SENT && late === 1 && w.count === '33' && w.check === 'ok' && w.banner === null,
+                'early=' + early + ' late=' + late + ' ' + fmt(w));
+        await h.close();
+    }));
+    await seq(fixture(['N3'], async (r) => {
+        const SENT = 'A question whose answer starts six seconds later, about Lagrange points?';
+        const h = await open(r, ['N3'], C32, { answerAfterMs: { 33: 6000 } });
+        if (!h) return;
+        await h.openNav();
+        await h.waitReady(32, 8000);
+        const c0 = (await h.calls()).list.length;
+        await h.page.evaluate((t) => window.__mockGemini.send(t), SENT);
+        await sleep(4000);
+        const early = (await h.calls()).list.length - c0;
+        const v = await h.until((x) => x.count === '33', 30000, 300);
+        await sleep(22000);
+        const k = await h.page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('[data-mock-turn="33"] [data-acn-bookmark]'), (f) => f.getAttribute('data-acn-bookmark')));
+        const late = (await h.calls()).list.length - c0, w = await h.nav(), id = turnId(C32, 33);
+        r.check('N3', 'new', 'a question whose answer, and id, come 6 s later: no read before, one after; 33 listed, index "ok", both flags keyed by the id',
+                early === 0 && v.count === '33' && v.items[32] === SENT && late === 1 && w.check === 'ok' && k.sort().join() === [id, id + ':answer'].join(),
+                'early=' + early + ' late=' + late + ' keys ok=' + (k.sort().join() === [id, id + ':answer'].join()) + ' ' + fmt(w));
+        await h.close();
+    }));
+`;
     src = src.slice(0, at) + i13 + i13b + src.slice(end);
+    const at14 = src.lastIndexOf('\n', src.indexOf("await seq(fixture(['I14']")) + 1;
+    src = src.slice(0, at14) + own + src.slice(at14);
+    src = one(src, "'I13', 'I13b', 'I14',", "'I13', 'I13b', 'N1', 'N2', 'N3', 'I14',");
+    src = one(src, `document.querySelectorAll('img[data-test-id="uploaded-img"]'), function (i) { return i.getAttribute('src'); }`,
+              `document.querySelectorAll('[data-mock-turn] img'), function (i) { return i.getAttribute('src'); }`);
+    // A jump's page cap there is the chat's turns + 2 (the page size is unmeasured).
+    {
+        const a = src.indexOf("fixture(['I12l']"), b = src.indexOf("fixture(['I12m']");
+        if (a < 0 || b < a) { console.log('INVALID: I12l moved'); process.exit(1); }
+        let c = src.slice(a, b);
+        c = one(c, 'loadDelayMs: 1500', 'loadDelayMs: 600'); c = one(c, 'ceil(32/10)+2 = 6 pages ("cap=6"', '32+2 = 34 pages ("cap=34"');
+        c = one(c, '"end=cap pages=6" line', '"end=cap pages=34" line');
+        c = one(c, ' cap=6\\b', ' cap=34\\b'); c = one(c, 'end=cap pages=6\\b', 'end=cap pages=34\\b'); c = one(c, 'timeout: 60000', 'timeout: 120000');
+        src = src.slice(0, a) + c + src.slice(b);
+    }
+    src = one(src, "g.cards.length === 2 && srcs.length === 2 &&", "g.cards.length === 2 && srcs.length === 2 && g.cards.map((c) => c.label).join() === 'Q#3,Q#9' &&");
 }
 // The same difference in the other two probes: where the old page's short batch proves the start, the view
 // sits at the top for over 8 s first. The note must be there BEFORE that wait, and gone after it.
@@ -71,6 +146,7 @@ if (name === 'check-gemini-history.js') {
     src = head + tail.replace(w, () => 'await h.waitCount(6); ' + TOP('h.page') + 'const v0 = await h.nav();');
 }
 if (name === 'check-feature-gaps.js') {
+    if (argv.indexOf('--only') === -1) argv.push('--only', 'G');   // the other sites' fixtures run in their own probe
     const at = src.indexOf('async function gmLoadPages(pg) {'), w = 'await pg.waitForTimeout(600);\n    }', e = src.indexOf(w, at);
     if (at < 0 || e < at) { console.log('INVALID: gmLoadPages changed'); process.exit(1); }
     src = src.slice(0, e) + TOP('pg') + src.slice(e);

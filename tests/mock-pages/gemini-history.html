@@ -326,6 +326,16 @@
             var ah = d.querySelector('[data-highlight-to-ask-host]');
             ah.setAttribute('data-highlight-to-ask-turn-id', 'r_' + rid);
             ah.setAttribute('data-model-response-turn-id', 'r_' + rid);
+            // noAnswer: { n: true } (v12.25): a question stopped or failed before its answer, so no id. A model.
+            if (cfg.noAnswer && cfg.noAnswer[n]) d.querySelector('[data-test-id="model-response"]').remove();
+            // answerAfterMs: { n: ms }: the answer, and with it the id, comes that much later.
+            if (cfg.answerAfterMs && cfg.answerAfterMs[n]) {
+                var late = d.querySelector('[data-test-id="model-response"]'), box = late.parentElement;
+                late.remove();
+                setTimeout(function () { box.appendChild(late); }, cfg.answerAfterMs[n]);
+            }
+            // An upload's own markup there is unmeasured: no test attribute to lean on.
+            d.querySelectorAll('img[data-test-id]').forEach(function (im) { im.removeAttribute('data-test-id'); });
         }
         if (CV) { d.className += ' mock-cv-unseen'; d.style.height = CV_EST + 'px'; d.style.overflow = 'hidden'; }
         return d;
