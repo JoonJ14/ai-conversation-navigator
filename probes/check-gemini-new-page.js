@@ -51,67 +51,131 @@ if (name === 'check-gemini-index.js') {
     i13b = one(i13b, "labels.join('|') === 'Q#6'", "labels.join('|') === 'Q#\u2026'");
     // v12.25's review (Tier 2): a question with no answer has no id on this page.
     const own = `
-    await seq(fixture(['N1'], async (r) => {
-        const h = await open(r, ['N1'], C32, { noAnswer: { 30: true } });
-        if (!h) return;
-        await h.openNav();
-        const v0 = await h.waitReady(32, 8000);
-        await sleep(2000);
-        const v = await h.nav();
+    const sendIn = async (h, text) => {   // past the first load's 15 s cooldown, so only Navi's own wait holds a read back
+        await sleep(17000);
+        const c0 = (await h.calls()).list.length, t0 = Date.now();
+        await h.page.evaluate((t) => window.__mockGemini.send(t), text);
+        return { t0, reads: async () => (await h.calls()).list.length - c0, first: async (ms) => {
+            while (Date.now() - t0 < ms) { if ((await h.calls()).list.length > c0) return Date.now() - t0; await sleep(200); } return null; } };
+    };
+    const jumpTo = async (h, n) => {
         await h.page.evaluate("window.__mockGemini.userScroll('bottom')");
-        await h.page.evaluate(() => { const q = document.querySelectorAll('[data-acn-role="nav-item"]')[29]; if (q) q.click(); });
-        await h.settle(30000, 1500);
-        const s = await h.page.evaluate(() => {
-            const b = document.querySelector('[data-mock-turn="30"] [data-testid="user-prompt-content"]').getBoundingClientRect();
-            return { inView: b.bottom > 0 && b.top < innerHeight, toasts: (window.__acnToasts || []).slice() };
-        });
-        r.check('N1', 'new', 'turn 30 has no answer, so no id: the index stays ready and "ok" with 32 listed, one read, and its question is jumped to',
-                v0.count === '32' && v.count === '32' && v.check === 'ok' && v.banner === null && h.hits.length === 1 && s.inView && !s.toasts.length,
-                fmt(v) + ' reads=' + h.hits.length + ' landing=' + JSON.stringify(s));
-        await h.close();
-    }));
-    await seq(fixture(['N2'], async (r) => {
-        const SENT = 'A question whose answer never starts, about Roche limits?';
-        const h = await open(r, ['N2'], C32, { noAnswer: { 33: true } });
-        if (!h) return;
-        await h.openNav();
-        const v0 = await h.waitReady(32, 8000);
-        const c0 = (await h.calls()).list.length;
-        await h.page.evaluate((t) => window.__mockGemini.send(t), SENT);
-        await sleep(8000);
-        const early = (await h.calls()).list.length - c0;
-        const v = await h.until((x) => x.count === '33', 40000, 300);
-        await sleep(25000);
-        const late = (await h.calls()).list.length - c0, w = await h.nav();
-        r.check('N2', 'new', 'a question sent whose answer never starts: no read in the first 8 s, then exactly one; 33 listed, it last, index "ok", and no further read 25 s later',
-                v0.count === '32' && early === 0 && v.count === '33' && v.items[32] === SENT && late === 1 && w.count === '33' && w.check === 'ok' && w.banner === null,
-                'early=' + early + ' late=' + late + ' ' + fmt(w));
-        await h.close();
-    }));
-    await seq(fixture(['N3'], async (r) => {
-        const SENT = 'A question whose answer starts six seconds later, about Lagrange points?';
-        const h = await open(r, ['N3'], C32, { answerAfterMs: { 33: 6000 } });
-        if (!h) return;
-        await h.openNav();
-        await h.waitReady(32, 8000);
-        const c0 = (await h.calls()).list.length;
-        await h.page.evaluate((t) => window.__mockGemini.send(t), SENT);
-        await sleep(4000);
-        const early = (await h.calls()).list.length - c0;
-        const v = await h.until((x) => x.count === '33', 30000, 300);
-        await sleep(22000);
-        const k = await h.page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('[data-mock-turn="33"] [data-acn-bookmark]'), (f) => f.getAttribute('data-acn-bookmark')));
-        const late = (await h.calls()).list.length - c0, w = await h.nav(), id = turnId(C32, 33);
-        r.check('N3', 'new', 'a question whose answer, and id, come 6 s later: no read before, one after; 33 listed, index "ok", both flags keyed by the id',
-                early === 0 && v.count === '33' && v.items[32] === SENT && late === 1 && w.check === 'ok' && k.sort().join() === [id, id + ':answer'].join(),
-                'early=' + early + ' late=' + late + ' keys ok=' + (k.sort().join() === [id, id + ':answer'].join()) + ' ' + fmt(w));
-        await h.close();
-    }));
+        await sleep(600);
+        await h.page.evaluate((n) => { const q = document.querySelectorAll('[data-acn-role="nav-item"]')[n - 1]; if (q) q.click(); }, n);
+        await h.settle(60000, 1500);
+        return h.page.evaluate((n) => {
+            const e = document.querySelector('[data-mock-turn="' + n + '"] [data-testid="user-prompt-content"]'), b = e && e.getBoundingClientRect();
+            return { inView: !!b && b.bottom > 0 && b.top < innerHeight, toasts: (window.__acnToasts || []).slice() };
+        }, n);
+    };
+    await par([
+        fixture(['N1'], async (r) => {
+            const h = await open(r, ['N1'], C32, { noAnswer: { 30: true } });
+            if (!h) return;
+            await h.openNav();
+            const v0 = await h.waitReady(32, 8000);
+            await sleep(2000);
+            const v = await h.nav(), s = await jumpTo(h, 30);
+            r.check('N1', 'new', 'turn 30 has no answer, so no id: the index stays ready and "ok" with 32 listed, one read, and its question is jumped to',
+                    v0.count === '32' && v.count === '32' && v.check === 'ok' && v.banner === null && h.hits.length === 1 && s.inView && !s.toasts.length,
+                    fmt(v) + ' reads=' + h.hits.length + ' landing=' + JSON.stringify(s));
+            await h.close();
+        }),
+        fixture(['N2'], async (r) => {
+            const SENT = 'A question whose answer never starts, about Roche limits?';
+            const h = await open(r, ['N2'], C32, { noAnswer: { 33: true } });
+            if (!h) return;
+            await h.openNav();
+            const v0 = await h.waitReady(32, 8000), s = await sendIn(h, SENT);
+            await sleep(3000);
+            const mid = await h.nav(), at = await s.first(40000), v = await h.until((x) => x.count === '33', 10000, 300);
+            await sleep(25000);
+            const n = await s.reads(), w = await h.nav();
+            r.check('N2', 'new', 'a question sent whose answer never starts: index-check not "ok" while it is unlisted, one read 20-26 s after the send, 33 listed with it last, "ok", and no further read 25 s later',
+                    v0.count === '32' && mid.check === 'pending' && at >= 19500 && at < 26000 && v.count === '33' && v.items[32] === SENT && n === 1 && w.count === '33' && w.check === 'ok' && w.banner === null,
+                    'mid=' + mid.check + ' first read at ' + at + ' ms, reads=' + n + ' ' + fmt(w));
+            await h.close();
+        }),
+        fixture(['N3'], async (r) => {
+            const SENT = 'A question whose answer starts six seconds later, about Lagrange points?';
+            const h = await open(r, ['N3'], C32, { answerAfterMs: { 33: 6000 } });
+            if (!h) return;
+            await h.openNav();
+            await h.waitReady(32, 8000);
+            const s = await sendIn(h, SENT), at = await s.first(20000), v = await h.until((x) => x.count === '33', 10000, 300);
+            await sleep(22000);
+            const k = await h.page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('[data-mock-turn="33"] [data-acn-bookmark]'), (f) => f.getAttribute('data-acn-bookmark')));
+            const n = await s.reads(), w = await h.nav(), id = turnId(C32, 33), keys = k.sort().join() === [id, id + ':answer'].join();
+            r.check('N3', 'new', 'a question whose answer, and id, come 6 s later: no read before them, one after; 33 listed, index "ok", both flags keyed by the id',
+                    at >= 5800 && at < 12000 && v.count === '33' && v.items[32] === SENT && n === 1 && w.check === 'ok' && keys,
+                    'first read at ' + at + ' ms, reads=' + n + ' keys ok=' + keys + ' ' + fmt(w));
+            await h.close();
+        }),
+        fixture(['N4'], async (r) => {
+            const h = await open(r, ['N4'], C6, { noAnswer: { 1: true } });
+            if (!h) return;
+            await h.openNav();
+            await h.waitReady(6, 8000);
+            await sleep(1500);
+            const v = await h.nav(), s = await jumpTo(h, 1);
+            r.check('N4', 'new', 'the chat\\'s FIRST question has no answer: 6 listed, "ok", and it is jumped to', v.count === '6' && v.check === 'ok' && s.inView && !s.toasts.length,
+                    fmt(v) + ' landing=' + JSON.stringify(s));
+            await h.close();
+        }),
+        fixture(['N5'], async (r) => {
+            const h = await open(r, ['N5'], C32, { noAnswer: { 23: true }, loadDelayMs: 60000 });
+            if (!h) return;
+            await h.openNav();
+            const v0 = await h.waitReady(32, 8000);
+            await h.page.evaluate("window.__mockGemini.userScroll('top')");
+            await sleep(12000);
+            const g = await h.page.evaluate('window.__h.gallery()'), v = await h.nav();
+            r.check('N5', 'new', 'the first LOADED question has no answer and 12 s at the top bring nothing: the history is still not called complete (the gallery keeps its note)',
+                    v0.count === '32' && v.loaded === 10 && g.note === true, fmt(v) + ' gallery note=' + g.note);
+            await h.close();
+        }),
+        fixture(['N6'], async (r) => {
+            const SENT = 'A question the server lists late, about Trojan asteroids?';
+            const h = await open(r, ['N6'], C32, { noAnswer: { 33: true }, rpc: { firstNewest: 'drop' } });
+            if (!h) return;
+            await h.openNav();
+            await h.waitReady(32, 8000);
+            const s = await sendIn(h, SENT);
+            await sleep(3000);
+            const x = await h.page.evaluate('window.__h.exportFull()');
+            await h.openNav();   // the export's own panel replaced Navigate
+            const v = await h.until((x) => x.count === '33', 75000, 500), n = await s.reads();
+            r.check('N6', 'new', 'the first newest page leaves the unanswered question out: asked again at 60 s, then listed (2 reads, never degraded); an export before that says a message on screen is not in the file',
+                    /1 message on screen/.test(x || '') && !/complete conversation history/.test(x || '') && v.count === '33' && v.items[32] === SENT && n === 2 && v.banner === null,
+                    'export names it=' + /1 message on screen/.test(x || '') + ' reads=' + n + ' ' + fmt(v));
+            await h.close();
+        }),
+        fixture(['N7'], async (r) => {
+            const h = await open(r, ['N7'], C32, { noAnswer: { 23: true, 13: true, 3: true } });
+            if (!h) return;
+            await h.openNav();
+            await h.waitReady(32, 8000);
+            const s = await jumpTo(h, 1), v = await h.nav();
+            r.check('N7', 'new', 'every page\\'s first question has no answer: the jump to Q1 still pages to it', s.inView && !s.toasts.length && v.count === '32', fmt(v) + ' landing=' + JSON.stringify(s));
+            await h.close();
+        }),
+        fixture(['N8'], async (r) => {
+            const h = await open(r, ['N8'], C32, { noAnswer: { 30: true } });
+            if (!h) return;
+            await h.openNav();
+            await h.waitReady(32, 8000);
+            await sleep(1500);
+            await h.page.evaluate(() => { document.querySelector('[data-mock-turn="30"] [data-testid="user-prompt-content"] > p').textContent = 'Another question altogether?'; });
+            const v = await h.until((x) => x.banner === 'degraded', 8000, 300);
+            r.check('N8', 'new', 'an unanswered question that is not the one the index has there: a mismatch, never "ok"', v.banner === 'degraded' && v.check === 'mismatch', fmt(v));
+            await h.close();
+        }),
+    ]);
 `;
     src = src.slice(0, at) + i13 + i13b + src.slice(end);
     const at14 = src.lastIndexOf('\n', src.indexOf("await seq(fixture(['I14']")) + 1;
     src = src.slice(0, at14) + own + src.slice(at14);
-    src = one(src, "'I13', 'I13b', 'I14',", "'I13', 'I13b', 'N1', 'N2', 'N3', 'I14',");
+    src = one(src, "'I13', 'I13b', 'I14',", "'I13', 'I13b', 'N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'I14',");
     src = one(src, `document.querySelectorAll('img[data-test-id="uploaded-img"]'), function (i) { return i.getAttribute('src'); }`,
               `document.querySelectorAll('[data-mock-turn] img'), function (i) { return i.getAttribute('src'); }`);
     // A jump's page cap there is the chat's turns + 2 (the page size is unmeasured).

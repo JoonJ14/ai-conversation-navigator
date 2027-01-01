@@ -3415,7 +3415,7 @@
     // last read (mapKey: which index build) and okKey (the build whose "self-check ok" line is out).
     // capped: a full load of this visit reached GM_IX_MAX_PAGES, so every later one ends at once.
     function gmIxChatState(cid) {
-        return { cid: cid, strikes: 0, calls: 0, capped: false, unverifiedAt: -1, mapKey: '', map: null, okKey: '' };
+        return { cid: cid, strikes: 0, calls: 0, capped: false, unverifiedAt: -1, mapKey: '', map: null, okKey: '', open: {} };
     }
     var _gmIx = gmIxChatState(null);
     var _gmIxPathSeen = '';
@@ -3985,13 +3985,14 @@
         if (!_ix.answers || !_ix.entries) return null;
         var key = _ix.cid + '|x' + _ix.indexGen;
         if (_gmIx.mapKey === key && _gmIx.map) return _gmIx.map;
-        var byId = {}, qOf = {}, i;
+        var byId = {}, qOf = {}, at = [], i;
         for (i = 0; i < _ix.entries.length; i++) qOf[_ix.entries[i].id] = _ix.entries[i].text;
         for (i = 0; i < _ix.answers.length; i++) {
             var id = _ix.answers[i].at;
             byId[id] = { k: Math.floor(_ix.answers[i].pos), q: gmIxQKey(qOf.hasOwnProperty(id) ? qOf[id] : '') };
+            at[byId[id].k] = id;
         }
-        _gmIx.map = { byId: byId, n: _ix.answers.length };
+        _gmIx.map = { byId: byId, at: at, n: _ix.answers.length };
         _gmIx.mapKey = key;
         return _gmIx.map;
     }
@@ -4034,36 +4035,70 @@
             try { scanConversation(true); } catch (e) {}
         }, Math.max(1000, ms));
     }
-    // The rebuilt page's questions with no id (gmTurnUnanswered), as mounted() entries (v12.25). One the index
-    // holds: the turn after the last known one (the index's last, with none known) whose question reads the
-    // same. One it does not hold, after every turn with an id: pos -1 once it has stayed so for
-    // GM_IX_NO_ID_MS, so that a stopped or failed answer's question is asked for once and the export names it,
-    // while a sent message whose answer is on its way costs no read more.
-    var GM_IX_NO_ID_MS = 20000;
-    function gmIxUnanswered() {
-        var map = gmIxTurnMap(), out = [], turns = map ? gmHistTurns(gmScrollerEl()) : [], lastK = -1, lastId = -1, i, id;
-        for (i = 0; i < turns.length; i++) if (GM_TURN_ID_RE.test(gmTurnId(turns[i]))) lastId = i;
+    // The page's turns beside the index's (v12.25), in page order: { turn, id ('' = none), k (its place in the
+    // index, -1 = not held), open, shown }. open: a turn with no id on the rebuilt page (gmTurnOpen). Those are
+    // placed by their neighbours and their text: a run of them after a known turn takes the index's next turns
+    // in order, a run with only a known turn below it (or nothing) the ones just above, each only where the
+    // question reads the same (not drawn yet: taken). On the old page no turn is open and k is the id's alone.
+    function gmIxAlign() {
+        var map = gmIxTurnMap(), turns = map ? gmHistTurns(gmScrollerEl()) : [], out = [], i, j, x, k;
         for (i = 0; i < turns.length; i++) {
-            id = gmTurnId(turns[i]);
-            if (map.byId.hasOwnProperty(id)) { lastK = map.byId[id].k; continue; }
-            if (!gmTurnUnanswered(turns[i])) continue;
-            var q = gmQuestionIn(turns[i]), shown = gmIxQKey(gmIxShownQuestion(turns[i]));
-            if (!shown || (lastK < 0 && lastId >= 0)) continue;
-            var k = lastK < 0 ? map.n - (turns.length - i) : lastK + 1, held = null;
-            for (var h in map.byId) if (map.byId.hasOwnProperty(h) && map.byId[h].k === k && map.byId[h].q === shown) held = h;
-            if (held) {
-                lastK = k;
-                if (_ix.idIndex && _ix.idIndex.hasOwnProperty(held)) out.push({ pos: _ix.idIndex[held], key: held, el: q });
-                continue;
+            var id = gmTurnId(turns[i]), ok = GM_TURN_ID_RE.test(id);
+            out.push({ turn: turns[i], id: ok ? id : '', k: ok && map.byId.hasOwnProperty(id) ? map.byId[id].k : -1,
+                       open: !ok && gmTurnOpen(turns[i]), shown: '' });
+        }
+        function same(e, at) { return !e.shown || map.byId[map.at[at]].q === e.shown; }
+        for (i = 0; i < out.length; i = j) {
+            j = i + 1;
+            if (!out[i].open) continue;
+            for (; j < out.length && out[j].open; j++) {}
+            for (x = i; x < j; x++) out[x].shown = gmIxQKey(gmIxShownQuestion(out[x].turn));
+            var lo = i ? out[i - 1] : null, hi = j < out.length ? out[j] : null;
+            if (lo) {
+                if (lo.k < 0) continue;
+                for (x = i, k = lo.k + 1; x < j && k < (hi && hi.k >= 0 ? hi.k : map.n); x++) if (same(out[x], k)) out[x].k = k++;
+            } else if (!hi || hi.k >= 0) {
+                for (x = j - 1, k = (hi ? hi.k : map.n) - 1; x >= i && k >= 0; x--) if (same(out[x], k)) out[x].k = k--;
             }
-            if (i < lastId) continue;
-            var sig = 'noid:' + contentHash(shown, i - lastId), now = Date.now();
-            if (!_gmIx.noId || _gmIx.noId.sig !== sig) _gmIx.noId = { sig: sig, at: now };
-            if (now - _gmIx.noId.at >= GM_IX_NO_ID_MS) out.push({ pos: -1, key: sig, el: q });
-            else gmIxGraceRescan(_gmIx.noId.at + GM_IX_NO_ID_MS - now + 500);
-            break;   // one at a time: a refresh takes every later one with it
         }
         return out;
+    }
+    // The open turns as mounted() entries. One the index holds: its question's position and id. One it does not
+    // hold: pos -1 at once (the export names it), and, after every turn with an id, `ask`: the newest page may be
+    // read for it, GM_IX_OPEN_ASK_MS after it was first seen and no more often than that list. So a sent message
+    // whose answer is on its way costs no read more, and a stopped one the server lists late is still found.
+    var GM_IX_OPEN_ASK_MS = [20000, 60000, 180000];
+    function gmIxOpenTurns() {
+        var al = gmIxAlign(), map = al.length ? gmIxTurnMap() : null, out = [], lastId = -1, prev = -1, i;
+        for (i = 0; i < al.length; i++) if (al[i].id) lastId = i;
+        for (i = 0; i < al.length; i++) {
+            if (al[i].id) prev = i;
+            if (!al[i].open) continue;
+            var q = gmQuestionIn(al[i].turn);
+            if (!q) continue;
+            if (al[i].k >= 0) {
+                var id = map.at[al[i].k];
+                if (_ix.idIndex && _ix.idIndex.hasOwnProperty(id)) out.push({ pos: _ix.idIndex[id], key: id, el: q });
+                continue;
+            }
+            if (!al[i].shown) continue;
+            var sig = 'open:' + (prev < 0 ? '' : al[prev].id) + ':' + (i - prev) + ':' + contentHash(al[i].shown, 0);
+            var e = { pos: -1, key: sig, el: q, open: true, ask: null }, now = Date.now();
+            out.push(e);
+            if (i < lastId) continue;
+            var rec = _gmIx.open[sig] || (_gmIx.open[sig] = { at: now, asked: 0 }), due = 0;
+            while (due < GM_IX_OPEN_ASK_MS.length && now - rec.at >= GM_IX_OPEN_ASK_MS[due]) due++;
+            if (due > rec.asked) { e.key = sig + ':' + due; e.ask = { rec: rec, due: due }; }
+            else if (due < GM_IX_OPEN_ASK_MS.length) gmIxGraceRescan(rec.at + GM_IX_OPEN_ASK_MS[due] - now + 500);
+        }
+        return out;
+    }
+    // By the ready index: 1 = it names turns above the first one shown, 0 = the chat's start is shown,
+    // -1 = it cannot say (not ready, or no turn shown is in it).
+    function gmIxMoreAbove() {
+        if (_ix.status !== 'ready' || _ix.pid !== 'gemini' || IX_ADAPTERS.gemini.getConversationId() !== _ix.cid) return -1;
+        for (var i = 0, al = gmIxAlign(); i < al.length; i++) if (al[i].k >= 0) return al[i].k > 0 ? 1 : 0;
+        return -1;
     }
     // The adapter's selfCheck: null = nothing wrong; else { reason, permanent } and ixScan drops the
     // index. The page's turns, by their own ids, against the index: every turn shown is in it, in its
@@ -4075,24 +4110,32 @@
     // so past the grace it is a mismatch (review round 1): a strike, and the chat read whole after the
     // cooldown. Meanwhile 'pending', never 'ok'. A turn with no id yet (being created) and a question not
     // rendered yet are not compared. On the rebuilt page a question with no answer has no id for as long as
-    // that lasts (v12.25): the index may hold one turn more there per such question.
+    // that lasts (v12.25): gmIxAlign places it. One it cannot place is no strike, as the server may hold none for
+    // it (unmeasured), but the check then reads 'pending', never 'ok'.
     function gmIxSelfCheck() {
         var map = gmIxTurnMap();
         if (!map) return null;
-        var turns = gmHistTurns(gmScrollerEl());
-        var lastK = -1, known = 0, unknown = 0, unknownAt = -1, noId = 0, gap = 0, compared = 0, blank = 0, why = '';
+        var turns = gmIxAlign();
+        var lastK = -1, known = 0, unknown = 0, unknownAt = -1, noId = 0, lost = 0, open = 0, compared = 0, blank = 0, why = '';
         for (var i = 0; i < turns.length && !why; i++) {
-            var id = gmTurnId(turns[i]);
-            if (!GM_TURN_ID_RE.test(id)) { if (gmTurnUnanswered(turns[i])) gap++; else noId++; continue; }
+            var id = turns[i].id;
+            if (turns[i].open) {
+                if (gmTurnHasReply(turns[i].turn)) lost++;
+                if (turns[i].k < 0) { if (turns[i].shown) open++; }
+                else if (lastK >= 0 && turns[i].k !== lastK + 1) why = 'a turn with no id is out of the index\'s order';
+                else { lastK = turns[i].k; if (turns[i].shown) compared++; }
+                continue;
+            }
+            if (!id) { noId++; continue; }
             if (!map.byId.hasOwnProperty(id)) { unknown++; if (unknownAt < 0) unknownAt = i; continue; }
             var e = map.byId[id], id8 = id.slice(0, 8);
             known++;
             if (unknownAt >= 0) why = 'turn ' + id8 + ' follows a turn the index does not hold';
             else if (e.k <= lastK) why = 'turn ' + id8 + ' is out of the index\'s order';
-            else if (lastK >= 0 && e.k - lastK - 1 > gap) why = (e.k - lastK - 1) + ' indexed turn(s) missing above turn ' + id8;
+            else if (lastK >= 0 && e.k !== lastK + 1) why = (e.k - lastK - 1) + ' indexed turn(s) missing above turn ' + id8;
             if (why) break;
-            lastK = e.k; gap = 0;
-            var shown = gmIxQKey(gmIxShownQuestion(turns[i]));
+            lastK = e.k;
+            var shown = gmIxQKey(gmIxShownQuestion(turns[i].turn));
             if (!shown && e.q) { blank++; continue; }
             if (shown !== e.q) {
                 why = 'the question of turn ' + id8 + ' differs from the index\'s (' + shown.length + ' vs ' +
@@ -4102,6 +4145,7 @@
             compared++;
         }
         if (why) return gmIxStrike(why);
+        if (lost > 1) noId += lost;   // replies with no id, more than the one being written: the page's ids changed
         // Shown but not comparable: none of the turns shown is in the index (another chat's, left on the
         // page; or an EMPTY index under turns that carry ids: a read that listed nothing, never a ready
         // empty list taken on trust), none carries an id at all where the index holds turns (the page's
@@ -4119,7 +4163,7 @@
             var now = Date.now();
             if (_gmIx.unverifiedAt < 0) _gmIx.unverifiedAt = now;
             if (now - _gmIx.unverifiedAt >= GM_IX_VERIFY_GRACE_MS) {
-                return gmIxStrike((known && unknown) ? 'turn ' + gmTurnId(turns[unknownAt]).slice(0, 8) + ' is newer than the ' +
+                return gmIxStrike((known && unknown) ? 'turn ' + turns[unknownAt].id.slice(0, 8) + ' is newer than the ' +
                                                        'index for ' + Math.round(GM_IX_VERIFY_GRACE_MS / 1000) + ' s'
                                 : known ? 'no question on the page is readable'
                                 : (unknown && !map.n) ? 'the index is empty, with ' + unknown + ' turn(s) on the page'
@@ -4133,7 +4177,7 @@
             return null;
         }
         _gmIx.unverifiedAt = -1;
-        gmIxMark(compared ? 'ok' : 'pending');
+        gmIxMark(compared && !open ? 'ok' : 'pending');
         var okKey = _ix.cid + '|x' + _ix.indexGen;
         if (compared && _gmIx.okKey !== okKey) {
             _gmIx.okKey = okKey;
@@ -4361,7 +4405,7 @@
             locate: function (entry) {
                 var t = gmTurnById(entry && entry.id);
                 if (t || !entry) return t ? gmQuestionIn(t) : null;
-                for (var i = 0, m = gmIxUnanswered(); i < m.length; i++) if (m[i].pos === entry.position) return m[i].el;
+                for (var i = 0, m = gmIxOpenTurns(); i < m.length; i++) if (m[i].key === entry.id) return m[i].el;
                 return null;
             },
             // The scroller's turns (its only children, DOM-REFERENCE), in DOM order. A turn the index holds
@@ -4376,7 +4420,7 @@
                     if (pos < 0 && (gmIxKnownTurn(id) || !_readMessageText(q))) continue;
                     out.push({ pos: pos, key: id, el: q });
                 }
-                return out.concat(gmIxUnanswered());
+                return out.concat(gmIxOpenTurns());
             },
             // One question and one answer per turn with its own id: the nodes v12.17's _bmGmInject flags.
             bookmarkables: function () {
@@ -4594,12 +4638,13 @@
                 return false;
             }
             var mounted = a.mounted();
-            var byPos = {}, stale = '', maxPos = -1;
+            var byPos = {}, stale = '', maxPos = -1, openAsk = null;
             for (var i = 0; i < mounted.length; i++) {
                 if (mounted[i].pos >= 0) {
                     byPos[mounted[i].pos] = mounted[i].el;
                     if (mounted[i].pos > maxPos) maxPos = mounted[i].pos;
-                } else if (!stale) stale = mounted[i].key;
+                } else if (mounted[i].open) { if (mounted[i].ask && !openAsk) openAsk = mounted[i]; }   // Gemini (v12.25): last of all
+                else if (!stale) stale = mounted[i].key;
             }
             // An answer the index holds too little of (v12.17, Tier 3 r4): mounted but not indexed (it
             // arrived after the snapshot), or more than IX_ANSWER_GROWTH chars longer on screen (it was
@@ -4697,6 +4742,7 @@
                 maxPos < _ix.entries[_ix.entries.length - 1].position) {
                 if (ixAtBottom(mounted[0].el)) stale = 'tail:' + maxPos;
             }
+            if (openAsk && (!stale || stale === _ix.actedSig)) stale = openAsk.key;
             _questions = _ix.entries.map(function (e) {
                 return { element: byPos.hasOwnProperty(e.position) ? byPos[e.position] : null,
                          text: e.text, summary: generateSummary(e.text),
@@ -4721,7 +4767,8 @@
                 var gate  = Math.max(CI_REFETCH_COOLDOWN_MS, _ix.retryDelayMs);
                 var since = Date.now() - _ix.lastFetchAt;
                 if (since > gate) {
-                    if (newStale) _ix.actedSig = stale;
+                    if (newStale && openAsk && stale === openAsk.key) openAsk.ask.rec.asked = openAsk.ask.due;
+                    else if (newStale) _ix.actedSig = stale;
                     if (asked) _ix.wantActed = _ix.wantRefresh;
                     console.log(newStale
                         ? '[ACN] index out of sync with DOM (new message, edit or branch) \u2014 refetching'
@@ -5090,9 +5137,14 @@
         if (t && t.classList.contains('conversation-container')) return t;
         return gmTurnOf(document.querySelector('[data-model-response-turn-id="r_' + id + '"]'));
     }
-    // A question with no answer element yet, or ever (stopped, failed): the rebuilt page gives it no id.
-    function gmTurnUnanswered(turn) {
-        return !!(turn && !turn.classList.contains('conversation-container') && gmQuestionIn(turn) && !gmAnswerIn(turn));
+    // A turn of the rebuilt page with no id: its answer has not started, or never will (stopped, failed).
+    function gmTurnOpen(turn) {
+        return !!(turn && !turn.classList.contains('conversation-container') && !GM_TURN_ID_RE.test(gmTurnId(turn)));
+    }
+    // Whether such a turn shows a reply all the same.
+    function gmTurnHasReply(turn) {
+        var s = turn.querySelector('section[data-test-id="model-response"]');
+        return !!(s && (s.textContent || '').trim());
     }
     // The chat's scroller on either page, or null.
     function gmScrollerEl() {
@@ -8595,7 +8647,7 @@
     // A message the user sends arrives below and keeps the first turn's id, so it counts as none.
     var GM_HISTORY_PAGE   = 10;
     var GM_HISTORY_TOP_MS = 8000;
-    var _gmHist = { key: null, n: 0, firstId: null, complete: false, scroller: null, timer: null };
+    var _gmHist = { key: null, n: 0, firstId: null, firstEl: null, complete: false, scroller: null, timer: null };
 
     function gmHistTurns(sc) {
         var out = [];
@@ -8612,15 +8664,6 @@
         var sc = gmScrollerEl();
         return !(sc && sc.hasAttribute('data-chat-scrollport'));
     }
-    // The chat's first turn id by the ready index, or '' (none to go by).
-    function gmIxFirstId() {
-        return (_ix.status === 'ready' && _ix.pid === 'gemini' && _ix.answers && _ix.answers.length &&
-                IX_ADAPTERS.gemini.getConversationId() === _ix.cid) ? _ix.answers[0].at : '';
-    }
-    function gmHistAtIndexStart(turns) {
-        return !!(turns.length && gmIxFirstId() && gmTurnId(turns[0]) === gmIxFirstId());
-    }
-
     function gmHistStopTimer() {
         if (_gmHist.timer !== null) { clearTimeout(_gmHist.timer); _gmHist.timer = null; }
     }
@@ -8650,7 +8693,7 @@
         if (n > 0) {
             if (_gmHist.n === 0) {
                 _gmHist.complete = counts && n < GM_HISTORY_PAGE;
-            } else if (firstId !== _gmHist.firstId) {
+            } else if (firstId !== _gmHist.firstId || (!firstId && !counts && turns[0] !== _gmHist.firstEl)) {
                 // A history load keeps the old first turn, now further down: short of a page, the
                 // start is reached. Without it, these turns replaced the old ones (an SPA switch whose
                 // previous chat lingered for a scan): judged as a first page.
@@ -8660,8 +8703,11 @@
                 for (var t = 1; t < n && above < 0; t++) if (gmTurnId(turns[t]) === _gmHist.firstId) above = t;
                 _gmHist.complete = counts && (above > 0 ? above < GM_HISTORY_PAGE : n < GM_HISTORY_PAGE);
             }
-            if (!counts && gmHistAtIndexStart(turns)) _gmHist.complete = true;
+            // The rebuilt page: a ready index decides, also against an earlier verdict.
+            var more = counts ? -1 : gmIxMoreAbove();
+            if (more >= 0) _gmHist.complete = !more;
             _gmHist.n = n;
+            _gmHist.firstEl = turns[0];
             _gmHist.firstId = firstId;
         }
         if (sc !== _gmHist.scroller) {
@@ -8700,7 +8746,7 @@
             if (document.visibilityState !== 'visible' || _gmHistVisibleSince > armedAt) { gmHistOnScroll(); return; }
             // The rebuilt page (v12.25), how long its older turns take unmeasured: never against an index that
             // names an earlier first turn. The next scroll or scan waits again.
-            if (!gmHistCounts() && gmIxFirstId() && GM_TURN_ID_RE.test(gmTurnId(t[0])) && !gmHistAtIndexStart(t)) return;
+            if (!gmHistCounts() && gmIxMoreAbove() === 1) return;
             _gmHist.complete = true;
             // Bookmark labels and legacy proof wait for a complete history (v12.17): the timer is the only
             // signal when the last page held a full 10, and no scan follows it (Tier 3 r3).
@@ -8855,11 +8901,13 @@
             if (document.visibilityState === 'visible' && startKnown()) { finish(!!opts.toStart, 'start'); return true; }
             return false;
         }
+        var el0 = null;   // the first turn at the last step: it stands in where a turn has no id (v12.25)
         function step() {
             if (ended) return;
             var why = stopWhy();
             if (why) { finish(false, why); return; }
             var turns = gmHistTurns(sc), n0 = turns.length, id0 = n0 ? (gmTurnId(turns[0]) || null) : null;
+            el0 = turns[0] || null;
             p.loaded = n0;
             if (progress) {
                 progress = false;
@@ -8906,11 +8954,11 @@
                 var why = stopWhy();
                 if (why) { finish(false, why); return; }
                 var t = gmHistTurns(sc), n = t.length, first = n ? (gmTurnId(t[0]) || null) : null;
-                if (n > n0 && first !== id0) {
+                if (n > n0 && (first && id0 ? first !== id0 : t[0] !== el0)) {
                     // How many arrived ABOVE: the old first turn's new index. A message sent meanwhile
                     // arrives below and keeps the first id, so it is never a page.
                     var above = -1;
-                    if (n0) { for (var i = 1; i < n && above < 0; i++) if (gmTurnId(t[i]) === id0) above = i; }
+                    if (n0) { for (var i = 1; i < n && above < 0; i++) if (id0 ? gmTurnId(t[i]) === id0 : t[i] === el0) above = i; }
                     if (above < 0) above = n - n0;       // the first page, or the old first turn re-rendered
                     if (n0) p.pages++;
                     p.added = above; p.loaded = n; idle = 0; progress = true;
@@ -9035,7 +9083,7 @@
         a.pageUntil({
             container: sc, token: token, check: live, total: _ix.total, target: entry.position, via: 'jump',
             until: function () { return !!find(); },
-            startLoaded: function () { return !!gmTurnById(firstId); },
+            startLoaded: function () { return !!gmTurnById(firstId) || (!gmHistCounts() && gmIxMoreAbove() === 0); },
             status: true
         }, function (ok, why, p) {
             // Paged in: a page came in during this run (the target's own page among them). Otherwise the
@@ -17685,7 +17733,7 @@
                 orbMarkJumpTarget(data.msgElement);
                 orbScrollToMessage(data.msgElement, function () {
                     var tt = gmTurnById(tid);
-                    return tt ? (user ? gmQuestionIn(tt) : gmAnswerIn(tt)) : null;
+                    return tt ? (user ? gmQuestionIn(tt) || tt.querySelector(GM_NEW_SECTIONS) : gmAnswerIn(tt)) : null;
                 });
                 return;
             }
