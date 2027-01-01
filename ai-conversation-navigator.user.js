@@ -3369,7 +3369,14 @@
         return gmHistPartial() && !gmIxReady();
     }
     function gmListNote() {
-        return gmIxReady() ? null : gmHistNote();
+        return gmIxReady() ? gmLeftNote() : gmHistNote();
+    }
+    // The rebuilt page's unanswered questions the index leaves out (v12.25), for a panel that lists by it, or null.
+    function gmLeftText() {
+        return _ix.left + ' unanswered question' + (_ix.left !== 1 ? 's' : '') + ' on the page not listed here';
+    }
+    function gmLeftNote() {
+        return (gmIxReady() && _ix.left) ? createElement('div', { className: 'acn-ci-banner acn-ci-note', textContent: '\u26a0 ' + gmLeftText() }) : null;
     }
 
     // ── Gemini's history read (v12.19, DEC-063) ─────────────────
@@ -4045,8 +4052,9 @@
     // index, -1 = not held), open, shown }. open: a turn with no id on the rebuilt page (gmTurnOpen). Those are
     // placed by their neighbours and their text: a run of them after a known turn takes the index's next turns
     // in order, a run with only a known turn below it (or nothing) the ones just above, each only where the
-    // question reads the same (not drawn yet: taken). Two that read the same with fewer places than questions:
-    // none of the run is placed (which of them the index holds cannot be told). On the old page no turn is open and k is the id's alone.
+    // question reads the same (not drawn yet: taken). A run with two that read the same is placed only as a
+    // whole, on the places next to its neighbour: else which of them the index holds cannot be told, and each
+    // is marked `twin`. On the old page no turn is open and k is the id's alone.
     function gmIxAlign() {
         var map = gmIxTurnMap(), turns = map ? gmHistTurns(gmScrollerEl()) : [], out = [], i, j, x, k;
         for (i = 0; i < turns.length; i++) {
@@ -4062,7 +4070,12 @@
             for (x = i; x < j; x++) out[x].shown = gmIxQKey(gmIxShownQuestion(out[x].turn));
             var lo = i ? out[i - 1] : null, hi = j < out.length ? out[j] : null, seen = {}, twice = false;
             for (x = i; x < j; x++) { twice = twice || (!!out[x].shown && seen['q' + out[x].shown] === 1); seen['q' + out[x].shown] = 1; }
-            if (twice && (hi && hi.k >= 0 ? hi.k : map.n) - (lo ? lo.k + 1 : 0) < j - i) continue;
+            if (twice) {
+                var end = hi && hi.k >= 0 ? hi.k : map.n, from = lo ? lo.k + 1 : end - (j - i);
+                var fits = (!lo || lo.k >= 0) && from >= 0 && from + (j - i) <= end && !(lo && hi && from + (j - i) !== end);
+                for (x = i; fits && x < j; x++) fits = same(out[x], from + x - i);
+                if (!fits) { for (x = i; x < j; x++) out[x].twin = true; continue; }
+            }
             if (lo) {
                 if (lo.k < 0) continue;
                 for (x = i, k = lo.k + 1; x < j && k < (hi && hi.k >= 0 ? hi.k : map.n); x++) if (same(out[x], k)) out[x].k = k++;
@@ -4092,7 +4105,7 @@
             }
             if (!al[i].shown) continue;
             var sig = 'open:' + (prev < 0 ? '' : al[prev].id) + ':' + (i - prev) + ':' + contentHash(al[i].shown, 0);
-            var e = { pos: -1, key: sig, el: q, open: true, ask: null, left: i < lastId }, now = Date.now();
+            var e = { pos: -1, key: sig, el: q, open: true, ask: null, left: i < lastId, last: i > lastId }, now = Date.now();
             out.push(e);
             if (i < lastId) continue;
             var rec = _gmIx.open[sig] || (_gmIx.open[sig] = { at: now, asked: 0 }), due = 0;
@@ -4102,6 +4115,13 @@
             else if (due < GM_IX_OPEN_ASK_MS.length) gmIxGraceRescan(rec.at + GM_IX_OPEN_ASK_MS[due] - now + 500);
         }
         return out;
+    }
+    // Whether the page shows the whole chat as the index has it: its start, and every turn in its place. Only
+    // then can an old positional bookmark be told from a repeat of its question there (_bmIxProveLegacy).
+    function gmIxWhole() {
+        var al = gmIxAlign(), map = al.length ? gmIxTurnMap() : null;
+        for (var i = 0; i < al.length; i++) if (al[i].k !== i) return false;
+        return !!map && al.length === map.n;
     }
     // By the ready index: 1 = it names turns above the first one shown, 0 = the chat's start is shown,
     // -1 = it cannot say (not ready, or no turn shown is in it).
@@ -4126,14 +4146,20 @@
         var map = gmIxTurnMap();
         if (!map) return null;
         var turns = gmIxAlign();
-        var lastK = -1, known = 0, unknown = 0, unknownAt = -1, noId = 0, lost = 0, open = 0, compared = 0, blank = 0, why = '';
+        var lastK = -1, known = 0, unknown = 0, unknownAt = -1, noId = 0, lost = 0, open = 0, compared = 0, blank = 0, twins = [], why = '';
+        // The indexed turns between two shown ones are accounted for by the twins shown there (gmIxAlign).
+        function held(to) {
+            if (to <= lastK || to - lastK - 1 > twins.length) return false;
+            for (var g = lastK + 1; g < to; g++) if (twins.indexOf(map.byId[map.at[g]].q) < 0) return false;
+            return true;
+        }
         for (var i = 0; i < turns.length && !why; i++) {
             var id = turns[i].id;
             if (turns[i].open) {
                 if (gmTurnHasReply(turns[i].turn)) lost++;
-                if (turns[i].k < 0) { if (turns[i].shown) open++; }
-                else if (lastK >= 0 && turns[i].k !== lastK + 1) why = 'a turn with no id is out of the index\'s order';
-                else { lastK = turns[i].k; if (turns[i].shown) compared++; }
+                if (turns[i].k < 0) { if (turns[i].shown) open++; if (turns[i].twin) twins.push(turns[i].shown); }
+                else if (lastK >= 0 && !held(turns[i].k)) why = 'a turn with no id is out of the index\'s order';
+                else { lastK = turns[i].k; twins = []; if (turns[i].shown) compared++; }
                 continue;
             }
             if (!id) { noId++; continue; }
@@ -4142,9 +4168,9 @@
             known++;
             if (unknownAt >= 0) why = 'turn ' + id8 + ' follows a turn the index does not hold';
             else if (e.k <= lastK) why = 'turn ' + id8 + ' is out of the index\'s order';
-            else if (lastK >= 0 && e.k !== lastK + 1) why = (e.k - lastK - 1) + ' indexed turn(s) missing above turn ' + id8;
+            else if (lastK >= 0 && !held(e.k)) why = (e.k - lastK - 1) + ' indexed turn(s) missing above turn ' + id8;
             if (why) break;
-            lastK = e.k;
+            lastK = e.k; twins = [];
             var shown = gmIxQKey(gmIxShownQuestion(turns[i].turn));
             if (!shown && e.q) { blank++; continue; }
             if (shown !== e.q) {
@@ -4189,7 +4215,7 @@
         _gmIx.unverifiedAt = -1;
         gmIxMark(compared && !open ? 'ok' : 'pending');
         var okKey = _ix.cid + '|x' + _ix.indexGen;
-        if (compared && _gmIx.okKey !== okKey) {
+        if (compared && !open && _gmIx.okKey !== okKey) {
             _gmIx.okKey = okKey;
             // No unknown turn reaches here (a newer one is 'pending' above).
             console.log('[ACN] index: platform=gemini self-check ok compared=' + compared + ' shown=' + turns.length +
@@ -4648,15 +4674,15 @@
                 return false;
             }
             var mounted = a.mounted();
-            var byPos = {}, stale = '', maxPos = -1, openAsk = null, open = 0, left = 0;
+            var byPos = {}, stale = '', maxPos = -1, openAsk = null, asks = [], open = 0, left = 0;
             for (var i = 0; i < mounted.length; i++) {
                 if (mounted[i].pos >= 0) {
                     byPos[mounted[i].pos] = mounted[i].el;
                     if (mounted[i].pos > maxPos) maxPos = mounted[i].pos;
                 } else if (mounted[i].open) {   // Gemini (v12.25): its read comes last of all
-                    open++;
+                    if (mounted[i].last) open++;
                     if (mounted[i].left) left++;
-                    if (mounted[i].ask && !openAsk) openAsk = mounted[i];
+                    if (mounted[i].ask) { asks.push(mounted[i].ask); openAsk = openAsk || mounted[i]; }
                 }
                 else if (!stale) stale = mounted[i].key;
             }
@@ -4752,12 +4778,12 @@
             // which still lists the abandoned follow-ups. At the bottom of the scroller the
             // last mounted question IS the conversation's last, so an index listing more
             // than that is stale (GitHub Codex, PR #78).
-            // Not with an open question on the page (v12.25): that one has its own, bounded reads.
+            // Not with an open question at the end of the page (v12.25): that one has its own, bounded reads.
             if (!stale && !open && maxPos >= 0 && _ix.entries.length &&
                 maxPos < _ix.entries[_ix.entries.length - 1].position) {
                 if (ixAtBottom(mounted[0].el)) stale = 'tail:' + maxPos;
             }
-            _ix.open = open; _ix.left = left;
+            _ix.left = left;
             if (openAsk && (!stale || stale === _ix.actedSig)) stale = openAsk.key;
             _questions = _ix.entries.map(function (e) {
                 return { element: byPos.hasOwnProperty(e.position) ? byPos[e.position] : null,
@@ -4783,8 +4809,8 @@
                 var gate  = Math.max(CI_REFETCH_COOLDOWN_MS, _ix.retryDelayMs);
                 var since = Date.now() - _ix.lastFetchAt;
                 if (since > gate) {
-                    if (newStale && openAsk && stale === openAsk.key) openAsk.ask.rec.asked = openAsk.ask.due;
-                    else if (newStale) _ix.actedSig = stale;
+                    for (var k = 0; k < asks.length; k++) asks[k].rec.asked = asks[k].due;   // one read serves them all
+                    if (newStale && !(openAsk && stale === openAsk.key)) _ix.actedSig = stale;
                     if (asked) _ix.wantActed = _ix.wantRefresh;
                     console.log(newStale
                         ? '[ACN] index out of sync with DOM (new message, edit or branch) \u2014 refetching'
@@ -4853,7 +4879,7 @@
             var notes = [];
             if (_ix.truncated) notes.push('only the first ' + _ix.truncated + ' entries are listed');
             if (_ix.refreshFailed) notes.push('refresh failed \u2014 showing the last good snapshot');
-            if (_ix.left) notes.push(_ix.left + ' unanswered question' + (_ix.left !== 1 ? 's' : '') + ' on the page not listed here');
+            if (_ix.left) notes.push(gmLeftText());
             if (notes.length) {
                 banner = createElement('div', {
                     className: 'acn-ci-banner acn-ci-note',
@@ -8705,7 +8731,7 @@
         var firstId = n ? (gmTurnId(turns[0]) || null) : null;
         if (key !== _gmHist.key) {
             gmHistStopTimer();
-            _gmHist.key = key; _gmHist.n = 0; _gmHist.firstId = null; _gmHist.complete = false;
+            _gmHist.key = key; _gmHist.n = 0; _gmHist.firstId = null; _gmHist.firstEl = null; _gmHist.complete = false;
         }
         if (n > 0) {
             if (_gmHist.n === 0) {
@@ -8724,7 +8750,7 @@
             var more = counts ? -1 : gmIxMoreAbove();
             if (more >= 0) _gmHist.complete = !more;
             _gmHist.n = n;
-            _gmHist.firstEl = turns[0];
+            _gmHist.firstEl = counts ? null : turns[0];
             _gmHist.firstId = firstId;
         }
         if (sc !== _gmHist.scroller) {
@@ -9292,6 +9318,7 @@
         });
     }
     function gmLoadReset() {
+        _gmLoad.anchor = null;
         _gmLoad.active = false; _gmLoad.phase = 'idle'; _gmLoad.token++; _gmLoad.run = null;
         if (orbPanel === 'nav') orbPopulateNavigate();
     }
@@ -10978,7 +11005,7 @@
         orbRenderIndexBanner(list);
         // Gemini: the list is the loaded part of the chat only (v12.16, DEC-057), while its index is
         // not ready (v12.19).
-        var histNote = gmListNote();
+        var histNote = gmIxReady() ? null : gmHistNote();   // a ready index's own note is its banner
         if (histNote) list.appendChild(histNote);
         // Its "Load full history" button, where the index cannot list the chat (v12.19, DEC-063).
         var loadBtn = gmLoadRender();
@@ -14468,7 +14495,8 @@
     var _bmIxProveSeen = '';
     function _bmIxProveLegacy(items) {
         if (_bmIxState() !== 'ready') return false;
-        if (_ix.open) return false;   // Gemini (v12.25): a question the index does not hold may be the record's own
+        // Gemini's rebuilt page (v12.25): a question the index leaves out may be the record's own.
+        if (!gmHistCounts() && !gmIxWhole()) return false;
         var list = getConversationBookmarks(), i, k, any = false;
         for (i = 0; i < list.length; i++) {
             if (list[i].entityType === 'user-msg' && !list[i].msgUuid) { any = true; break; }
@@ -17118,7 +17146,7 @@
         // Gemini: a summary of the loaded part only, until the start is loaded (v12.17, Tier 3 r3).
         // A summary built from the index (its stamp is set) covers the whole chat (v12.19): the note
         // describes the data the summary was built from, not the state at render time.
-        var gmNote = summaryData.indexStamp ? null : gmHistNote();
+        var gmNote = summaryData.indexStamp ? gmLeftNote() : gmHistNote();
         if (gmNote) container.appendChild(gmNote);
 
         var stats = summaryData.stats;

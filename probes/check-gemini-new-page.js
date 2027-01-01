@@ -152,14 +152,14 @@ if (name === 'check-gemini-index.js') {
             await h.openNav();   // the export's own panel replaced Navigate
             let second = null, bad = false, v = await h.nav();
             while (Date.now() - s.t0 < 80000 && v.count !== '33') {
-                if (second === null && await s.reads() >= 2) second = Date.now() - s.t0;
                 bad = bad || v.banner === 'degraded' || v.check === 'mismatch';
                 await sleep(300);
                 v = await h.nav();
             }
-            const n = await s.reads();
+            const n = await s.reads(), sent = h.hits.filter((x) => x.t > s.t0);
+            if (sent.length > 1) second = sent[1].t - s.t0;
             r.check('N6', 'new', 'the first newest page leaves the unanswered question out: asked again at 60 s, then listed (2 reads, never degraded); an export before that says a message on screen is not in the file',
-                    /1 message on screen/.test(x || '') && !/complete conversation history/.test(x || '') && v.count === '33' && v.items[32] === SENT && n === 2 && v.banner === null && !bad && (second === null || second >= 59500),
+                    /1 message on screen/.test(x || '') && !/complete conversation history/.test(x || '') && v.count === '33' && v.items[32] === SENT && n === 2 && v.banner === null && !bad && second >= 59500,
                     'second read at ' + second + ' ms, degraded meanwhile=' + bad + ' export names it=' + /1 message on screen/.test(x || '') + ' reads=' + n + ' ' + fmt(v));
             await h.close();
         }),
@@ -199,6 +199,30 @@ if (name === 'check-gemini-index.js') {
                     mid.count === '10' && u0 === null && v.count === '32' && u === null, 'mid=' + fmt(mid) + ' bound=' + u0 + ' then ' + fmt(v) + ' bound=' + u);
             await h.close();
         }),
+        fixture(['N13'], async (r) => {
+            const X = 'A prompt that failed above the loaded part, about tidal locking?', url = 'https://gemini.google.com/app/' + C32;
+            const store = { 'acn-bookmarks-v1': JSON.stringify({ [url]: { bookmarks: [oldMark('bm_x', X, 21)] } }) };
+            const h = await open(r, ['N13'], C32, { qText: { 22: X, 23: X }, noAnswer: { 22: true }, rpc: { omit: { 22: true } } }, { store });
+            if (!h) return;
+            await h.openNav();
+            const v = await h.waitReady(31, 8000);
+            await sleep(3000);
+            const u = await boundTo(h, url);
+            r.check('N13', 'new', 'the same with the failed question not loaded yet: still never bound to its retry', v.count === '31' && u === null, fmt(v) + ' bound=' + u);
+            await h.close();
+        }),
+        fixture(['N14'], async (r) => {
+            const X = 'continue';
+            const h = await open(r, ['N14'], C32, { qText: { 28: X, 29: X }, noAnswer: { 28: true, 29: true }, rpc: { omit: { 29: true } } });
+            if (!h) return;
+            await h.openNav();
+            await h.waitReady(31, 8000);
+            await sleep(5000);
+            const v = await h.nav();
+            r.check('N14', 'new', 'two unanswered questions that read the same, one of them in the index: neither is guessed at, and the index is kept ("pending", 31 listed, one read)',
+                    v.count === '31' && v.check === 'pending' && v.banner === 'ready-with-notes' && h.hits.length === 1, fmt(v) + ' reads=' + h.hits.length);
+            await h.close();
+        }),
         fixture(['N12'], async (r) => {
             const url = 'https://gemini.google.com/app/' + C6, Q3 = 'A question of its own, about Hill spheres?';
             const store = { 'acn-bookmarks-v1': JSON.stringify({ [url]: { bookmarks: [oldMark('bm_3', Q3, 2)] } }) };
@@ -216,10 +240,11 @@ if (name === 'check-gemini-index.js') {
             if (!h) return;
             await h.openNav();
             await h.waitReady(31, 8000);
-            await sleep(2500);
+            await sleep(23000);
             const v = await h.nav(), text = await h.page.evaluate(() => { const b = document.querySelector('.acn-ci-note'); return b ? b.textContent : ''; });
-            r.check('N9', 'new', 'an unanswered question the index never held, between two it holds: Navigate says one question on the page is not listed, and no read is repeated',
-                    /1 unanswered question on the page not listed/.test(text) && v.check === 'pending' && h.hits.length === 1, fmt(v) + ' note=' + JSON.stringify(text) + ' reads=' + h.hits.length);
+            const note = await h.page.evaluate("window.__h.search('Gemini question')");
+            r.check('N9', 'new', 'an unanswered question the index never held, between two it holds: Navigate and Search say one question on the page is not listed, and 23 s later no read is repeated',
+                    /1 unanswered question on the page not listed/.test(text) && v.check === 'pending' && h.hits.length === 1 && /1 unanswered question on the page not listed/.test(JSON.stringify(note)), fmt(v) + ' note=' + JSON.stringify(text) + ' reads=' + h.hits.length);
             await h.close();
         }),
         fixture(['N8'], async (r) => {
@@ -238,7 +263,7 @@ if (name === 'check-gemini-index.js') {
     src = src.slice(0, at) + i13 + i13b + src.slice(end);
     const at14 = src.lastIndexOf('\n', src.indexOf("await seq(fixture(['I14']")) + 1;
     src = src.slice(0, at14) + own + src.slice(at14);
-    src = one(src, "'I13', 'I13b', 'I14',", "'I13', 'I13b', 'N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9', 'N10', 'N11', 'N12', 'I14',");
+    src = one(src, "'I13', 'I13b', 'I14',", "'I13', 'I13b', 'N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9', 'N10', 'N11', 'N12', 'N13', 'N14', 'I14',");
     src = one(src, `document.querySelectorAll('img[data-test-id="uploaded-img"]'), function (i) { return i.getAttribute('src'); }`,
               `document.querySelectorAll('[data-mock-turn] img'), function (i) { return i.getAttribute('src'); }`);
     // A jump's page cap there is the chat's turns + 2 (the page size is unmeasured).
