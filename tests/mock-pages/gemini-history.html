@@ -140,6 +140,7 @@
                        (default 12,000) over `ms` (default 30,000), ending with the word `tail`; the
                        read's server lists what is written so far (the live server's view of an answer
                        being written is unmeasured, and so is Gemini's streaming cadence)
+       turnEl(id), idOf(el)  a turn's element by its 16-hex id, and the id of one, on either markup (v12.25)
        rpc(body, url, method) the server's answer to one request: { status, text, delayMs } | { kind:
                        'abort' | 'hang' }; the probe's route bridge calls it, so the request takes the
                        real network path. Records the call (never the token's value).
@@ -203,6 +204,22 @@
     var STALL = typeof cfg.stallAt === 'number' ? cfg.stallAt : 0;
     var ENDLESS = !!cfg.endlessDom;
     var sc = document.querySelector('infinite-scroller.chat-history');
+    // markup: 'new' (v12.25): the rebuilt page's structure (Navi Mac Chrome, structure capture and ids check,
+    // 2026-12-31): div[data-chat-scrollport] > div > article > h1 + div > one wrapper per turn, each holding a
+    // user-query and a model-response section; the turn's id on the answer only, as r_<16 hex>. How the live
+    // page loads older turns is unmeasured: paging here stays the old page's model.
+    var NEW = cfg.markup === 'new', host = sc;
+    if (NEW) {
+        var port = document.createElement('div');
+        port.setAttribute('data-chat-scrollport', '');
+        port.style.cssText = 'flex:1;min-height:0;overflow-y:scroll;overflow-anchor:none';
+        port.innerHTML = '<div role="presentation"><div aria-hidden="true" data-testid="chat-header-clearance"></div>' +
+            '<article aria-label="Conversation"><h1 style="font-size:1px;margin:0">Conversation with Gemini</h1><div></div></article></div>';
+        sc.parentNode.replaceChild(port, sc);
+        sc = port;
+        host = port.querySelector('article > div');
+    }
+    function shownEls() { return host.querySelectorAll(NEW ? ':scope > [data-mock-turn]' : ':scope > .conversation-container'); }
 
     var TOPICS = ['orbital transfer windows', 'tidal locking of moons', 'the Roche limit', 'gravity assists',
                   'Lagrange points', 'escape velocity', 'atmospheric drag on satellites', 'precession of orbits',
@@ -295,6 +312,21 @@
             '<structured-content-container class="model-response-text">' + answerHtml(n) + '</structured-content-container>' +
             '<div class="response-footer"></div></div></div></model-response>';
         d.querySelector('p.query-text-line').textContent = text || shownQuestion(n);
+        if (NEW) {
+            var imgs = imagesHtml(n), qn = text || shownQuestion(n), rid = d.id;
+            d.removeAttribute('id');
+            d.className = '';
+            d.innerHTML = '<div style="max-width:768px;margin:0 auto;padding:12px 24px;box-sizing:border-box"><section aria-label="Your message" data-test-id="user-query" data-turn-content-visibility="auto"><div>' +
+                imgs + (qn ? '<div data-testid="user-prompt-bubble" dir="ltr"><div data-testid="user-prompt-content"><p dir="ltr"></p></div></div>' : '') +
+                '<div data-testid="user-turn-actions"><button type="button" data-testid="user-turn-copy-button">content_copy</button></div></div></section>' +
+                '<section aria-label="Gemini response" data-test-id="model-response" data-turn-content-visibility="auto" data-turn-status="settled">' +
+                '<div data-highlight-to-ask-host="" data-inline-copy-host=""><div><div class="mock-answer" data-inline-copy-host="">' + answerHtml(n) + '</div></div></div>' +
+                '<div data-testid="chat-response-action-bar" role="toolbar"><button type="button" data-testid="response-copy-button">content_copy</button></div></section></div>';
+            if (qn) d.querySelector('[data-testid="user-prompt-content"] > p').textContent = qn;
+            var ah = d.querySelector('[data-highlight-to-ask-host]');
+            ah.setAttribute('data-highlight-to-ask-turn-id', 'r_' + rid);
+            ah.setAttribute('data-model-response-turn-id', 'r_' + rid);
+        }
         if (CV) { d.className += ' mock-cv-unseen'; d.style.height = CV_EST + 'px'; d.style.overflow = 'hidden'; }
         return d;
     }
@@ -321,6 +353,13 @@
 
     // user-query-content-N restarts at 0 per render (live), counting from the top of what is shown.
     function renumber() {
+        if (NEW) {
+            var w = shownEls();
+            for (var k = 0; k < w.length; k++) {
+                if (k === w.length - 1) w[k].setAttribute('data-testid', 'latest-turn-exchange');
+                else w[k].removeAttribute('data-testid');
+            }
+        }
         var q = sc.querySelectorAll('.query-content');
         for (var i = 0; i < q.length; i++) q[i].id = 'user-query-content-' + i;
     }
@@ -340,7 +379,7 @@
         var from = state.first - count, frag = document.createDocumentFragment(), ns = shownTurns(from, state.first - 1);
         for (var i = 0; i < ns.length; i++) frag.appendChild(makeTurn(state.chat, ns[i], 0));
         var h0 = sc.scrollHeight, top0 = sc.scrollTop;
-        sc.insertBefore(frag, sc.firstChild);
+        host.insertBefore(frag, host.firstChild);
         state.first = from;
         renumber();
         if (ANCHOR) sc.scrollTop = top0 + (sc.scrollHeight - h0);
@@ -352,13 +391,17 @@
         for (var i = count; i >= 1; i--) {
             var k = state.older + i;
             var d = makeTurn(state.chat, 1, 0, 'An older turn the read does not list (' + k + ')');
-            d.id = 'mock-older-' + k;
+            if (NEW) {
+                var oa = d.querySelector('[data-model-response-turn-id]');
+                oa.setAttribute('data-model-response-turn-id', 'mock-older-' + k);
+                oa.setAttribute('data-highlight-to-ask-turn-id', 'mock-older-' + k);
+            } else d.id = 'mock-older-' + k;
             d.setAttribute('data-mock-turn', 'older-' + k);
             frag.appendChild(d);
         }
         state.older += count;
         var h0 = sc.scrollHeight, top0 = sc.scrollTop;
-        sc.insertBefore(frag, sc.firstChild);
+        host.insertBefore(frag, host.firstChild);
         renumber();
         if (ANCHOR) sc.scrollTop = top0 + (sc.scrollHeight - h0);
         state.loads++;
@@ -375,7 +418,7 @@
         state.loads = 0;
         state.triggers = 0;
         state.older = 0;
-        while (sc.firstChild) sc.removeChild(sc.firstChild);
+        while (host.firstChild) host.removeChild(host.firstChild);
         state.first = state.total + 1;
         var gen = state.gen;
         setTimeout(function () {
@@ -384,7 +427,7 @@
             state.first = state.total - k + 1;
             var ns = shownTurns(state.first, state.total);
             for (var i = 0; i < ns.length; i++) frag.appendChild(makeTurn(chat, ns[i], 0));
-            sc.appendChild(frag);
+            host.appendChild(frag);
             renumber();
             sc.scrollTop = sc.scrollHeight;
             cvReveal();
@@ -394,7 +437,7 @@
     sc.addEventListener('scroll', function () {
         if (state.pending || (state.first <= 1 && !ENDLESS) || sc.scrollTop > 50) return;
         // stallAt (v12.19): history that stops coming, e.g. a page load that fails.
-        if (STALL && sc.querySelectorAll(':scope > .conversation-container').length >= STALL) return;
+        if (STALL && shownEls().length >= STALL) return;
         state.pending = true;
         state.triggers++;
         var gen = state.gen;
@@ -597,7 +640,7 @@
     }
 
     window.__mockGemini = {
-        loaded: function () { return sc.querySelectorAll(':scope > .conversation-container').length; },
+        loaded: function () { return shownEls().length; },
         total: function () { return state.total + state.sent; },
         pending: function () { return state.pending; },
         loads: function () { return state.loads; },
@@ -619,7 +662,7 @@
             state.sent++;
             var n = state.total + state.sent;
             if (text) state.sentText[n] = text;   // the read's server lists it too (v12.19)
-            sc.appendChild(makeTurn(state.chat, n, 0, text || questionText(n)));
+            host.appendChild(makeTurn(state.chat, n, 0, text || questionText(n)));
             renumber();
             sc.scrollTop = sc.scrollHeight;
         },
@@ -634,11 +677,11 @@
             for (k = 0; body.length < total; k++) body += 'Stream note ' + k + ' on the orbit, written a few words at a time. ';
             body = body.slice(0, Math.max(0, total - tail.length - 1)) + ' ' + tail;
             var t = makeTurn(state.chat, n, 0, text || questionText(n));
-            sc.appendChild(t);
+            host.appendChild(t);
             renumber();
             sc.scrollTop = sc.scrollHeight;
             var p = document.createElement('p'), t0 = Date.now();
-            t.querySelector('structured-content-container').appendChild(p);
+            t.querySelector('structured-content-container, .mock-answer').appendChild(p);
             (function tick() {
                 if (gen !== state.gen) return;
                 var c = Math.min(body.length, Math.round(body.length * (Date.now() - t0) / ms));
@@ -654,12 +697,23 @@
             return sc.scrollTop;
         },
         turnId: function (n) { return turnId(state.chat, n); },
+        // v12.25: a turn's element by its 16-hex id, and an element's id, on either markup.
+        turnEl: function (id) {
+            if (!NEW) return document.getElementById(id);
+            var a = host.querySelector('[data-model-response-turn-id="r_' + id + '"]');
+            return a ? a.closest('[data-mock-turn]') : null;
+        },
+        idOf: function (el) {
+            if (!NEW) return el.id || '';
+            var a = el.querySelector('[data-model-response-turn-id]');
+            return a ? a.getAttribute('data-model-response-turn-id').replace(/^r_/, '') : '';
+        },
         questionText: questionText,
         // v12.19
         domId: function (n) { return domId(state.chat, n); },
         editQuestion: function (n, text) {
-            var t = document.getElementById(domId(state.chat, n));
-            var p = t && t.querySelector('p.query-text-line');
+            var t = NEW ? host.querySelector(':scope > [data-mock-turn="' + n + '"]') : document.getElementById(domId(state.chat, n));
+            var p = t && t.querySelector(NEW ? '[data-testid="user-prompt-content"] > p' : 'p.query-text-line');
             if (p) p.textContent = text;
             return !!p;
         },

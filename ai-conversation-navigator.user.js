@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AI Conversation Navigator
 // @namespace    http://tampermonkey.net/
-// @version      12.24
+// @version      12.25
 // @description  Orbital navigation interface for AI chat platforms — Claude, ChatGPT, Grok, Gemini, Bolt, Lovable, Replit, V0, Base44, Emergent, Perplexity, and Firebase Studio
 // @match        https://claude.ai/*
 // @match        https://chatgpt.com/*
@@ -51,7 +51,7 @@
     // ============================================================
     // VERSION
     // ============================================================
-    var ACN_VERSION = '12.24';
+    var ACN_VERSION = '12.25';
 
     // ============================================================
     // i18n — internationalization string table
@@ -526,6 +526,11 @@
     // ================================================================
     // PLATFORMS REGISTRY
     // ================================================================
+    // Gemini's rebuilt page (v12.25): its test attributes, never its hashed class names (gmTurnEls and gmTurnId).
+    var GM_NEW_QUESTION = '[data-testid="user-prompt-content"]';
+    var GM_NEW_ANSWER   = '[data-model-response-turn-id]';
+    var GM_NEW_SECTIONS = 'section[data-test-id="user-query"], section[data-test-id="model-response"]';
+
     var PLATFORMS = {
         claude: {
             id: 'claude',
@@ -772,12 +777,15 @@
                 if (messages.length === 0) messages = document.querySelectorAll('p.query-text-line');
                 if (messages.length === 0) messages = document.querySelectorAll('[data-query-text]');
                 if (messages.length === 0) messages = document.querySelectorAll('.user-query');
+                // The rebuilt page (v12.25, DOM-REFERENCE Gemini): the text of a user-query section.
+                if (messages.length === 0) messages = document.querySelectorAll('[data-testid="user-prompt-content"]');
                 return messages;
             },
             getAIMessages: function () {
                 var messages = document.querySelectorAll('div.model-response-text');
                 if (messages.length === 0) messages = document.querySelectorAll('.response-content');
                 if (messages.length === 0) messages = document.querySelectorAll('model-response');
+                if (messages.length === 0) messages = document.querySelectorAll('[data-model-response-turn-id]');
                 if (messages.length === 0) {
                     var allContent = document.querySelectorAll('.conversation-container > div');
                     messages = Array.from(allContent).filter(function (el) {
@@ -790,7 +798,8 @@
             // imageSelectorScope:'document' needed because uploaded images live in user-query →
             // user-query-file-carousel, which is a sibling of div.query-text (getUserMessages target),
             // not a descendant — per-message querySelectorAll would find nothing.
-            imageSelector: 'img[data-test-id="uploaded-img"]',
+            // On the rebuilt page (v12.25) an upload's own markup is unmeasured: any image of a question's section.
+            imageSelector: 'img[data-test-id="uploaded-img"], section[data-test-id="user-query"] img',
             imageSelectorScope: 'document',
         },
 
@@ -3962,7 +3971,7 @@
         var q = gmQuestionIn(turn), scope = q || turn.querySelector('user-query');
         if (!scope) return '';
         var ps = scope.querySelectorAll('p.query-text-line'), out = [];
-        if (!ps.length) return q ? _readMessageText(q) : '';
+        if (!ps.length) return q ? _readMessageText(q) : '';   // the rebuilt page too: its paragraphs' text (gmIxQKey drops whitespace)
         for (var i = 0; i < ps.length; i++) out.push(ps[i].textContent || '');
         return out.join('\n');
     }
@@ -4034,10 +4043,10 @@
     function gmIxSelfCheck() {
         var map = gmIxTurnMap();
         if (!map) return null;
-        var turns = gmHistTurns(document.querySelector('infinite-scroller.chat-history'));
+        var turns = gmHistTurns(gmScrollerEl());
         var lastK = -1, known = 0, unknown = 0, unknownAt = -1, noId = 0, compared = 0, blank = 0, why = '';
         for (var i = 0; i < turns.length && !why; i++) {
-            var id = turns[i].id || '';
+            var id = gmTurnId(turns[i]);
             if (!GM_TURN_ID_RE.test(id)) { noId++; continue; }
             if (!map.byId.hasOwnProperty(id)) { unknown++; if (unknownAt < 0) unknownAt = i; continue; }
             var e = map.byId[id], id8 = id.slice(0, 8);
@@ -4074,7 +4083,7 @@
             var now = Date.now();
             if (_gmIx.unverifiedAt < 0) _gmIx.unverifiedAt = now;
             if (now - _gmIx.unverifiedAt >= GM_IX_VERIFY_GRACE_MS) {
-                return gmIxStrike((known && unknown) ? 'turn ' + String(turns[unknownAt].id).slice(0, 8) + ' is newer than the ' +
+                return gmIxStrike((known && unknown) ? 'turn ' + gmTurnId(turns[unknownAt]).slice(0, 8) + ' is newer than the ' +
                                                        'index for ' + Math.round(GM_IX_VERIFY_GRACE_MS / 1000) + ' s'
                                 : known ? 'no question on the page is readable'
                                 : (unknown && !map.n) ? 'the index is empty, with ' + unknown + ' turn(s) on the page'
@@ -4321,9 +4330,9 @@
             // with no question (an image only) is no Navigate row; a NEW turn (an id the index lacks) with a
             // question is pos -1, keyed by its id: ixScan's stale rule then asks for the index again.
             mounted: function () {
-                var out = [], turns = gmHistTurns(document.querySelector('infinite-scroller.chat-history'));
+                var out = [], turns = gmHistTurns(gmScrollerEl());
                 for (var i = 0; i < turns.length; i++) {
-                    var id = turns[i].id || '', q = gmQuestionIn(turns[i]);
+                    var id = gmTurnId(turns[i]), q = gmQuestionIn(turns[i]);
                     if (!GM_TURN_ID_RE.test(id) || !q) continue;
                     var pos = (_ix.idIndex && _ix.idIndex.hasOwnProperty(id)) ? _ix.idIndex[id] : -1;
                     if (pos < 0 && (gmIxKnownTurn(id) || !_readMessageText(q))) continue;
@@ -4333,9 +4342,9 @@
             },
             // One question and one answer per turn with its own id: the nodes v12.17's _bmGmInject flags.
             bookmarkables: function () {
-                var out = [], turns = document.querySelectorAll('div.conversation-container');
+                var out = [], turns = gmTurnEls();
                 for (var i = 0; i < turns.length; i++) {
-                    if (!GM_TURN_ID_RE.test(turns[i].id || '')) continue;
+                    if (!GM_TURN_ID_RE.test(gmTurnId(turns[i]))) continue;
                     var q = gmQuestionIn(turns[i]), an = gmAnswerIn(turns[i]);
                     if (q) out.push({ el: q, type: 'user-msg' });
                     if (an) out.push({ el: an, type: 'ai-msg' });
@@ -4347,7 +4356,7 @@
             keyOf: function (el, type) {
                 if (!IX_ADAPTERS.gemini.getConversationId()) return null;
                 var t = gmTurnOf(el);
-                return t ? (type === 'ai-msg' ? t.id + ':answer' : t.id) : null;
+                return t ? gmTurnId(t) + (type === 'ai-msg' ? ':answer' : '') : null;
             },
             // Jumps (v12.19, the agent's amendment M1, approved by the owner on 2026-11-07): Gemini keeps every
             // turn it loads, so a target that is not
@@ -4992,31 +5001,68 @@
         if (!platform || platform.id !== 'gemini') return false;
         _ixJumpToken++;
         var path0 = location.pathname;
-        return landIn(document.querySelector('infinite-scroller.chat-history'), el, getEl, landed, {},
+        return landIn(gmScrollerEl(), el, getEl, landed, {},
                       function () { return location.pathname === path0; }, failed);
     }
 
     // ── Gemini turns by their own id (v12.17) ──────────────────
-    // Every turn is a div.conversation-container whose id is a stable 16-hex id, repeated in its
-    // message-content-id-r_<id> (live, Chrome, 2026-10-31 and 2026-11-01: 32 of 32 turns).
+    // Two pages are live (v12.25), and this block is the one place that knows either:
+    //   the old one   every turn is a div.conversation-container whose id is a stable 16-hex id, repeated in
+    //                 its message-content-id-r_<id> (live, Chrome, 2026-10-31 and 2026-11-01: 32 of 32 turns)
+    //   the rebuilt   a turn is the element holding a user-query section and its model-response section; the
+    //   one           same id is on the answer, as data-model-response-turn-id="r_<id>" (Navi Mac Chrome, the
+    //                 three-question test chat, 2026-12-31: 3 of 3 equal the history's ids, in order). So a
+    //                 question whose answer has not started has no id yet, and gets no flag until it has.
     var GM_TURN_ID_RE = /^[0-9a-f]{16}$/;
+    // A turn's id ('' = none yet). Two ids in one turn: '' as well, never a guess.
+    function gmTurnId(turn) {
+        if (!turn) return '';
+        if (turn.classList.contains('conversation-container')) return turn.id || '';
+        var a = turn.querySelectorAll(GM_NEW_ANSWER), id = '';
+        for (var i = 0; i < a.length; i++) {
+            var v = String(a[i].getAttribute('data-model-response-turn-id') || '').replace(/^r_/, '');
+            if (id && v !== id) return '';
+            id = v;
+        }
+        return id;
+    }
+    // Every turn in `root` (default: the page), in page order.
+    function gmTurnEls(root) {
+        root = root || document;
+        var old = root.querySelectorAll('div.conversation-container');
+        if (old.length) return old;
+        var parts = root.querySelectorAll(GM_NEW_SECTIONS), out = [];
+        for (var i = 0; i < parts.length; i++) {
+            if (out.indexOf(parts[i].parentElement, out.length - 1) === -1) out.push(parts[i].parentElement);
+        }
+        return out;
+    }
     function gmTurnOf(el) {
         var t = el && el.closest ? el.closest('div.conversation-container') : null;
-        return (t && GM_TURN_ID_RE.test(t.id || '')) ? t : null;
+        if (!t && el && el.closest) {
+            var part = el.closest(GM_NEW_SECTIONS);
+            t = part ? part.parentElement : null;
+        }
+        return (t && GM_TURN_ID_RE.test(gmTurnId(t))) ? t : null;
     }
     function gmTurnById(id) {
         if (!id || !GM_TURN_ID_RE.test(id)) return null;
         var t = document.getElementById(id);
-        return (t && t.classList.contains('conversation-container')) ? t : null;
+        if (t && t.classList.contains('conversation-container')) return t;
+        return gmTurnOf(document.querySelector('[data-model-response-turn-id="r_' + id + '"]'));
+    }
+    // The chat's scroller on either page, or null.
+    function gmScrollerEl() {
+        return document.querySelector('infinite-scroller.chat-history') || document.querySelector('[data-chat-scrollport]');
     }
     // A turn's question and answer, as getUserMessages / getAIMessages find them.
     function gmQuestionIn(turn) {
         return turn ? (turn.querySelector('div.query-text') || turn.querySelector('.query-text-line') ||
-                       turn.querySelector('.user-query')) : null;
+                       turn.querySelector('.user-query') || turn.querySelector(GM_NEW_QUESTION)) : null;
     }
     function gmAnswerIn(turn) {
         return turn ? (turn.querySelector('div.model-response-text') || turn.querySelector('.response-content') ||
-                       turn.querySelector('model-response')) : null;
+                       turn.querySelector('model-response') || turn.querySelector(GM_NEW_ANSWER)) : null;
     }
 
     // The "older history is not loaded" note (v12.16), for every panel that lists the chat.
@@ -8512,7 +8558,18 @@
         for (var i = 0; i < sc.children.length; i++) {
             if (sc.children[i].classList.contains('conversation-container')) out.push(sc.children[i]);
         }
-        return out;
+        return (out.length || !sc.hasAttribute('data-chat-scrollport')) ? out : gmTurnEls(sc);
+    }
+    // Whether a page of turns shorter than GM_HISTORY_PAGE proves the start (the old page, measured). The
+    // rebuilt page's page size is unmeasured (v12.25), so there only the index's own first turn, or a wait
+    // at the top with nothing loading, does.
+    function gmHistCounts() {
+        var sc = gmScrollerEl();
+        return !(sc && sc.hasAttribute('data-chat-scrollport'));
+    }
+    function gmHistAtIndexStart(turns) {
+        return !!(turns.length && _ix.status === 'ready' && _ix.pid === 'gemini' && _ix.answers && _ix.answers.length &&
+                  IX_ADAPTERS.gemini.getConversationId() === _ix.cid && gmTurnId(turns[0]) === _ix.answers[0].at);
     }
 
     function gmHistStopTimer() {
@@ -8533,17 +8590,17 @@
 
     function gmHistObserve() {
         var key = location.pathname;
-        var sc = document.querySelector('infinite-scroller.chat-history');
-        var turns = gmHistTurns(sc);
+        var sc = gmScrollerEl();
+        var turns = gmHistTurns(sc), counts = gmHistCounts();
         var n = turns.length;
-        var firstId = n ? (turns[0].id || null) : null;
+        var firstId = n ? (gmTurnId(turns[0]) || null) : null;
         if (key !== _gmHist.key) {
             gmHistStopTimer();
             _gmHist.key = key; _gmHist.n = 0; _gmHist.firstId = null; _gmHist.complete = false;
         }
         if (n > 0) {
             if (_gmHist.n === 0) {
-                _gmHist.complete = n < GM_HISTORY_PAGE;
+                _gmHist.complete = counts && n < GM_HISTORY_PAGE;
             } else if (firstId !== _gmHist.firstId) {
                 // A history load keeps the old first turn, now further down: short of a page, the
                 // start is reached. Without it, these turns replaced the old ones (an SPA switch whose
@@ -8551,9 +8608,10 @@
                 // Its index is how many arrived ABOVE it: a message sent in the same scan arrives below
                 // and must not count toward the page.
                 var above = -1;
-                for (var t = 1; t < n && above < 0; t++) if (turns[t].id === _gmHist.firstId) above = t;
-                _gmHist.complete = above > 0 ? above < GM_HISTORY_PAGE : n < GM_HISTORY_PAGE;
+                for (var t = 1; t < n && above < 0; t++) if (gmTurnId(turns[t]) === _gmHist.firstId) above = t;
+                _gmHist.complete = counts && (above > 0 ? above < GM_HISTORY_PAGE : n < GM_HISTORY_PAGE);
             }
+            if (!counts && gmHistAtIndexStart(turns)) _gmHist.complete = true;
             _gmHist.n = n;
             _gmHist.firstId = firstId;
         }
@@ -8576,7 +8634,7 @@
         // The live turns, not the last scan's record: a turn added inside the scan's debounce would
         // otherwise make every wait compare against a stale count.
         var t0 = gmHistTurns(sc);
-        var key = _gmHist.key, n0 = t0.length, id0 = t0.length ? (t0[0].id || null) : null, armedAt = Date.now();
+        var key = _gmHist.key, n0 = t0.length, id0 = t0.length ? (gmTurnId(t0[0]) || null) : null, armedAt = Date.now();
         gmHistWatchVisibility();
         _gmHist.timer = setTimeout(function () {
             _gmHist.timer = null;
@@ -8585,7 +8643,7 @@
             var t = gmHistTurns(sc);
             // The turns changed while it waited (a load, or a message sent): start over from now. A
             // load re-anchors the view away from the top, which stops the new wait at once.
-            if (t.length !== n0 || (t.length ? t[0].id || null : null) !== id0) { gmHistOnScroll(); return; }
+            if (t.length !== n0 || (t.length ? gmTurnId(t[0]) || null : null) !== id0) { gmHistOnScroll(); return; }
             // DEC-057's rule is about a VISIBLE view at the top (review round 1): a hidden tab runs no frames,
             // so Gemini may never have seen the view reach the top, and nothing loads there. A wait that ran
             // in a hidden tab, all of it or a part, starts over from now (again and again while hidden), so
@@ -8632,7 +8690,7 @@
 
     // The scroller Gemini's landings write to (DEC-057) and the history tracker watches, or null.
     function gmScroller() {
-        var sc = document.querySelector('infinite-scroller.chat-history');
+        var sc = gmScrollerEl();
         return (sc && sc.isConnected) ? sc : null;
     }
 
@@ -8643,7 +8701,7 @@
         var t = gmHistTurns(sc), top = sc.getBoundingClientRect().top + sc.clientTop;
         for (var i = 0; i < t.length; i++) {
             var r = t[i].getBoundingClientRect();
-            if (r.bottom > top && GM_TURN_ID_RE.test(t[i].id || '')) return { id: t[i].id, offset: Math.round(r.top - top) };
+            if (r.bottom > top && GM_TURN_ID_RE.test(gmTurnId(t[i]))) return { id: gmTurnId(t[i]), offset: Math.round(r.top - top) };
         }
         return null;
     }
@@ -8703,7 +8761,7 @@
             p.loaded = gmHistTurns(sc).length;
             if (own) p.anchor = gmViewAnchor(sc);
             // DEC-057 rule (b): a first page of fewer than a page of turns is the whole chat.
-            ruleStart = p.loaded > 0 && p.loaded < GM_HISTORY_PAGE;
+            ruleStart = gmHistCounts() && p.loaded > 0 && p.loaded < GM_HISTORY_PAGE;
         }
 
         function stopWhy() {
@@ -8748,7 +8806,7 @@
             if (ended) return;
             var why = stopWhy();
             if (why) { finish(false, why); return; }
-            var turns = gmHistTurns(sc), n0 = turns.length, id0 = n0 ? (turns[0].id || null) : null;
+            var turns = gmHistTurns(sc), n0 = turns.length, id0 = n0 ? (gmTurnId(turns[0]) || null) : null;
             p.loaded = n0;
             if (progress) {
                 progress = false;
@@ -8794,16 +8852,16 @@
                 if (ended) return;
                 var why = stopWhy();
                 if (why) { finish(false, why); return; }
-                var t = gmHistTurns(sc), n = t.length, first = n ? (t[0].id || null) : null;
+                var t = gmHistTurns(sc), n = t.length, first = n ? (gmTurnId(t[0]) || null) : null;
                 if (n > n0 && first !== id0) {
                     // How many arrived ABOVE: the old first turn's new index. A message sent meanwhile
                     // arrives below and keeps the first id, so it is never a page.
                     var above = -1;
-                    if (n0) { for (var i = 1; i < n && above < 0; i++) if (t[i].id === id0) above = i; }
+                    if (n0) { for (var i = 1; i < n && above < 0; i++) if (gmTurnId(t[i]) === id0) above = i; }
                     if (above < 0) above = n - n0;       // the first page, or the old first turn re-rendered
                     if (n0) p.pages++;
                     p.added = above; p.loaded = n; idle = 0; progress = true;
-                    if (above < GM_HISTORY_PAGE) ruleStart = true;   // DEC-057 rules (b), (c)
+                    if (above < GM_HISTORY_PAGE && gmHistCounts()) ruleStart = true;   // DEC-057 rules (b), (c)
                     ciPre('gemini page ' + p.pages + ': +' + above + ' turns, ' + n + ' loaded, ' + (Date.now() - w0) + ' ms');
                     setTimeout(step, IX_JUMP_SETTLE_MS);   // one settle: Gemini re-anchors after it renders
                     return;
@@ -11291,7 +11349,7 @@
     var _ctxDrawnSize = '';
     function orbCtxSizeSig() {
         if (!platform || platform.id !== 'gemini') return '';
-        var turns = document.querySelectorAll('div.conversation-container');
+        var turns = gmTurnEls();
         var last = turns.length ? gmAnswerIn(turns[turns.length - 1]) : null;
         return turns.length + ':' + (last ? (last.textContent || '').length : 0);
     }
@@ -11358,7 +11416,7 @@
             return { total: run, cum: cum };
         }
         if (platform.id === 'gemini') {
-            var turns = document.querySelectorAll('div.conversation-container');
+            var turns = gmTurnEls();
             for (i = 0; i < turns.length; i++) {
                 var qEl = gmQuestionIn(turns[i]), aEl = gmAnswerIn(turns[i]);
                 if (!qEl) continue;
@@ -12434,7 +12492,7 @@
                     if (!landGet && platform && platform.id === 'gemini') {
                         var gmT = gmTurnOf(target);
                         if (gmT) {
-                            var gmId = gmT.id;
+                            var gmId = gmTurnId(gmT);
                             landGet = function () { return gmAnswerIn(gmTurnById(gmId)); };
                         }
                     }
@@ -14495,7 +14553,7 @@
     // (Tier 3).
     function _bmGmFinal() {
         return !!(platform && platform.id === 'gemini' && _gmHist.key === location.pathname &&
-                  _gmHist.n > 0 && _gmHist.complete && document.querySelector('div.conversation-container'));
+                  _gmHist.n > 0 && _gmHist.complete && gmTurnEls().length);
     }
     function _bmGmLabel(bm) {
         var user = bm.entityType === 'user-msg';
@@ -14542,7 +14600,7 @@
                 if (_questions[k].element && _normalizeCompare(_readMessageText(_questions[k].element)) === pre) same++;
             }
             if (same !== 1) continue;                                                   // U
-            if (!_bmBindAnswer(b.id, turn.id, 'user-msg')) { _bmGmProveSeen = ''; continue; }
+            if (!_bmBindAnswer(b.id, gmTurnId(turn), 'user-msg')) { _bmGmProveSeen = ''; continue; }
             el.removeAttribute('data-acn-bookmarked');   // redrawn lit
             changed = true;
         }
@@ -14557,11 +14615,12 @@
     function _bmGmInject() {
         _bmGmProveLegacy();
         var drawnIn = location.pathname;
-        var turns = document.querySelectorAll('div.conversation-container');
+        var turns = gmTurnEls();
         for (var i = 0; i < turns.length; i++) {
-            if (!GM_TURN_ID_RE.test(turns[i].id || '')) continue;
-            var pair = [[gmQuestionIn(turns[i]), 'user-msg', turns[i].id],
-                        [gmAnswerIn(turns[i]), 'ai-msg', turns[i].id + ':answer']];
+            var tid = gmTurnId(turns[i]);
+            if (!GM_TURN_ID_RE.test(tid)) continue;
+            var pair = [[gmQuestionIn(turns[i]), 'user-msg', tid],
+                        [gmAnswerIn(turns[i]), 'ai-msg', tid + ':answer']];
             for (var k = 0; k < 2; k++) {
                 (function (el, type, key) {
                     if (!el) return;
@@ -14577,7 +14636,7 @@
                         keyNow: function () {
                             if (location.pathname !== drawnIn) return null;
                             var t = gmTurnOf(el);
-                            return t ? (type === 'user-msg' ? t.id : t.id + ':answer') : null;
+                            return t ? gmTurnId(t) + (type === 'user-msg' ? '' : ':answer') : null;
                         },
                         moved: function () { return location.pathname !== drawnIn; },
                         navIndex: function () { return Math.max(0, _bmGmNavIndex(key, type)); }
@@ -14899,7 +14958,7 @@
             '|x' + ixFingerprint() + '|' + (_ix.cid || '') +
             // Gemini labels follow the loaded turns and whether the start is loaded (v12.17).
             (platform && platform.id === 'gemini'
-                ? '|gm' + (gmHistPartial() ? 1 : 0) + ':' + document.querySelectorAll('div.conversation-container').length
+                ? '|gm' + (gmHistPartial() ? 1 : 0) + ':' + gmTurnEls().length
                 : '');
         if (bfp === _bmListFingerprint && panel.children.length > 1) return;
         _bmListFingerprint = bfp;
@@ -16439,7 +16498,7 @@
     function _sumGmRef(el, type) {
         if (!platform || platform.id !== 'gemini') return null;
         var t = gmTurnOf(el);
-        return t ? { kind: 'gm', turnId: t.id, type: type, path: location.pathname } : null;
+        return t ? { kind: 'gm', turnId: gmTurnId(t), type: type, path: location.pathname } : null;
     }
 
     // jumpRef (v12.17): ChatGPT and Perplexity items jump by the index's identity, Gemini items by
@@ -17569,7 +17628,7 @@
             }
             var t = gmTurnOf(data.msgElement);
             if (t) {
-                var tid = t.id, user = data.isUserMsg;
+                var tid = gmTurnId(t), user = data.isUserMsg;
                 orbMarkJumpTarget(data.msgElement);
                 orbScrollToMessage(data.msgElement, function () {
                     var tt = gmTurnById(tid);
