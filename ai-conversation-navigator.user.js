@@ -4116,13 +4116,6 @@
         }
         return out;
     }
-    // Whether the page shows the whole chat as the index has it: its start, and every turn in its place. Only
-    // then can an old positional bookmark be told from a repeat of its question there (_bmIxProveLegacy).
-    function gmIxWhole() {
-        var al = gmIxAlign(), map = al.length ? gmIxTurnMap() : null;
-        for (var i = 0; i < al.length; i++) if (al[i].k !== i) return false;
-        return !!map && al.length === map.n;
-    }
     // By the ready index: 1 = it names turns above the first one shown, 0 = the chat's start is shown,
     // -1 = it cannot say (not ready, or no turn shown is in it).
     function gmIxMoreAbove() {
@@ -8789,6 +8782,8 @@
             if (document.visibilityState !== 'visible' || _gmHistVisibleSince > armedAt) { gmHistOnScroll(); return; }
             // The rebuilt page (v12.25), how long its older turns take unmeasured: never against an index that
             // names an earlier first turn. The next scroll or scan waits again.
+            // While the index is on its way, the wait starts over: it is the better witness.
+            if (!gmHistCounts() && _ix.status === 'loading') { gmHistOnScroll(); return; }
             if (!gmHistCounts() && gmIxMoreAbove() === 1) return;
             _gmHist.complete = true;
             // Bookmark labels and legacy proof wait for a complete history (v12.17): the timer is the only
@@ -14495,8 +14490,9 @@
     var _bmIxProveSeen = '';
     function _bmIxProveLegacy(items) {
         if (_bmIxState() !== 'ready') return false;
-        // Gemini's rebuilt page (v12.25): a question the index leaves out may be the record's own.
-        if (!gmHistCounts() && !gmIxWhole()) return false;
+        // Never on Gemini's rebuilt page (v12.25): a question with no answer has no id there and the index may
+        // leave it out, so a repeat of it can pass all three. The record stays "Q#?" and deletable.
+        if (_ix.pid === 'gemini' && !gmHistCounts()) return false;
         var list = getConversationBookmarks(), i, k, any = false;
         for (i = 0; i < list.length; i++) {
             if (list[i].entityType === 'user-msg' && !list[i].msgUuid) { any = true; break; }
@@ -14728,7 +14724,7 @@
     var _bmGmProveSeen = '';
     function _bmGmProveLegacy() {
         if (!_bmGmFinal()) return false;
-        if (!gmHistCounts()) return false;   // the rebuilt page (v12.25): its start is not proven by the DOM; the index binds
+        if (!gmHistCounts()) return false;   // never on the rebuilt page (_bmIxProveLegacy says why)
         var list = getConversationBookmarks(), i, any = false;
         for (i = 0; i < list.length; i++) {
             if (list[i].entityType === 'user-msg' && !list[i].msgUuid) { any = true; break; }

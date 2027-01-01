@@ -195,8 +195,8 @@ if (name === 'check-gemini-index.js') {
             const mid = await h.nav(), u0 = await boundTo(h, url), v = await h.waitReady(32, 15000);
             await sleep(1500);
             const u = await boundTo(h, url);
-            r.check('N11', 'new', 'an old positional bookmark on Q5, repeated by Q27, with the history and the index both slow: 11 s at the top bind nothing, nor does the index',
-                    mid.count === '10' && u0 === null && v.count === '32' && u === null, 'mid=' + fmt(mid) + ' bound=' + u0 + ' then ' + fmt(v) + ' bound=' + u);
+            r.check('N11', 'new', 'an old positional bookmark on Q5, repeated by Q27, with the history and the index both slow: 11 s at the top bind nothing and call nothing complete (the note stays), nor does the index bind',
+                    mid.count === '10' && mid.note === true && u0 === null && v.count === '32' && u === null, 'mid=' + fmt(mid) + ' bound=' + u0 + ' then ' + fmt(v) + ' bound=' + u);
             await h.close();
         }),
         fixture(['N13'], async (r) => {
@@ -232,7 +232,7 @@ if (name === 'check-gemini-index.js') {
             const v = await h.waitReady(6, 8000);
             await sleep(2000);
             const u = await boundTo(h, url);
-            r.check('N12', 'new', 'an old positional bookmark the index proves is bound to its own question', v.count === '6' && u === turnId(C6, 3), fmt(v) + ' bound=' + u + ' turn 3=' + turnId(C6, 3));
+            r.check('N12', 'new', 'an old positional bookmark is not bound there even where every test would pass: no test can tell it from a repeat of a question the index leaves out', v.count === '6' && u === null, fmt(v) + ' bound=' + u + ' turn 3=' + turnId(C6, 3));
             await h.close();
         }),
         fixture(['N9'], async (r) => {
@@ -302,11 +302,11 @@ if (name === 'check-feature-gaps.js') {
     const at = src.indexOf('async function gmLoadPages(pg) {'), w = 'await pg.waitForTimeout(600);\n    }', e = src.indexOf(w, at);
     if (at < 0 || e < at) { console.log('INVALID: gmLoadPages changed'); process.exit(1); }
     src = src.slice(0, e) + TOP('pg') + src.slice(e);
-    // There an old positional record binds through the index alone (N12), and these run without one.
-    src = one(src, 'binds to its turn only on proof ("Q#5"); one that does not prove reads "Q#?"', 'is never bound by the page alone: both read "Q#?"');
+    // There an old positional record is never bound (N10-N13).
+    src = one(src, 'binds to its turn only on proof ("Q#5"); one that does not prove reads "Q#?"', 'is never bound there: both read "Q#?"');
     src = one(src, "proof.msgUuid === gmTurnIdNode(5) && !wrong.msgUuid", "!proof.msgUuid && !wrong.msgUuid");
     src = one(src, "=== 'Q#5|Q#?'", "=== 'Q#?|Q#?'");
-    src = one(src, "and a provable positional record binds then'", "and a positional record is still not bound by the page alone'");
+    src = one(src, "and a provable positional record binds then'", "and a positional record is still not bound there'");
     src = one(src, "b1.msgUuid === tid(5) && shownLabel === 'Q#5'", "!b1.msgUuid && shownLabel === 'Q#?'");
 }
 console.log('check-gemini-new-page: the rebuilt markup, through ' + name);
