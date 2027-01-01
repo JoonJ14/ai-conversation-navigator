@@ -266,6 +266,64 @@ symptom-level detail.
 
 ---
 
+## RESOLVED (v12.25) — Gemini's rebuilt page: jumps and bookmark flags gone, while the list still worked (2026-12-31)
+**Layer:** 1 | **PR:** #122 | **Decision:** DEC-077
+
+**Symptom.** v12.24, four browsers of the live session: Navigate listed every question in order, but the jump to question
+1 failed, no message had a bookmark flag, and `data-acn-index-check` was not "ok". 44 of 51 Gemini selectors
+matched nothing.
+
+**Why only half of it broke.** Since v12.19 the list, Search and the export come from Gemini's history read, which did not
+change. Jumps and flags need the turn's element, and every function that found one named the old containers itself. The
+self-check compares the page with the index, and with no turn found it had nothing to compare.
+
+**Diagnosis.** The owner's Chrome still got the old page, so the new one was read in Navi Mac's Chrome (test account, a
+structure capture and an id check; counts and shapes only). The question that decided the design was whether the 16-hex id
+was still there, because bookmarks are keyed by it: it is, on the answer element, equal to the history's id 3 of 3.
+
+**Solutions considered.**
+- *New selectors in each function:* the shape of the v12.24 break. Rejected for one block of helpers.
+- *Replace the old selectors:* rejected, both pages are live.
+- *Match turns by position:* rejected by the owner's rule and by DEC-053: a partial page has the wrong positions.
+
+**What the first version missed, found in review.** The id sits on the answer, so a question whose answer was stopped,
+failed or has not started has none. The first build then dropped a correct index ("a turn carries no id"), and left a new
+such question out of Navigate and the export without a word. Each place was first patched by itself; Codex's first round
+showed the patches disagreeing, and they became one alignment (`gmIxAlign`).
+
+**The bookmark that kept being bound to the wrong question.** Bookmarks made before v12.17 store a place, not an id, and
+are bound to a turn once text, place and uniqueness agree. If a failed question is missing from the history, its retry
+takes its place and passes all three. Rounds 2, 3 and 4 each found a further variant (the failed one on the page; above
+the loaded part; before the first loaded turn). Two were reproduced on the previous build (N10, N11) and one more (N13).
+No test on that page can tell them apart, so binding there was removed.
+
+**Lesson.** A rule that needs a fourth exception is the wrong rule. And ask of any new id where it sits, and what has no
+id yet.
+
+**Verification.** CHANGELOG 12.25, Results. Not verified live: older turns, far jumps and the gallery on the rebuilt page;
+whether Gemini ever leaves a failed question out of its history.
+
+---
+
+## OPEN — Perplexity: the thread read answers 403 to the test account, so Navi lists the page's questions only (2026-12-31)
+**Layer:** 3, the quiet face, or an access rule (not known) | **Change in Navi:** none
+
+**Symptom.** Navigate shows "Showing only on-screen messages", bookmark flags have no key and standing bookmarks fail. The
+session's loads took about 275 s against about 80.
+
+**Measured.** v12.24, Navi Mac Chrome, test account, a three-question chat at `/session/<uuid>`:
+`GET /rest/thread/<uuid>?limit=50&from_first=true` answers 403 through `GM_xmlhttpRequest` and through `fetch`; no
+challenge page was seen; `/rest/billing/quota` answers 403 too, other reads 200. The same day the owner's own account got
+200 with `entries` for three threads, also at `/session/`. So neither the address kind nor Navi's request form explains it.
+
+**Ruled out:** a changed answer shape (the owner's reads parse), the address kind, a transport fault. **Not known:** whether
+the account, its plan, its network or its use is what is refused.
+
+**Why nothing was built.** A 403 is a refusal; the owner's rule is to stop and not work around it. Navi already says in the
+panel that the full history is unavailable. If ordinary users report the same banner, start here.
+
+---
+
 ## RESOLVED (v12.24) — Claude: answer bookmarks far up a long chat failed while questions landed (2026-12-30)
 
 **Phase:** v12.24 | **Severity:** Medium-high — answer bookmarks (and Search and Summary answer jumps) on Claude chats

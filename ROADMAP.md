@@ -30,7 +30,7 @@ This document tracks features and platform expansions we're considering but have
 
 ---
 
-## Current Status: v12.24 (PR #120, 2026-12-30; Claude: answer bookmarks land in long chats, rows counted as the page draws them, DEC-076); v12.23 MERGED (PR #119, `e74a799`, 2026-12-29; Claude: jumps on the paged history, the meter knows Opus 5.6 and Sonnet 5.6, DEC-074 and DEC-075); v12.22 MERGED (PR #113, 2026-12-02; Claude: Fable 5.2's 1M window in the meter, found by the owner's Safari smoke check of v12.21); v12.21 MERGED (PR #111, `597385d`, 2026-12-01; Grok's questions on its new chat markup, the live test pipeline's second fix end to end); v12.20 MERGED (PR #108, `f03cb12`, 2026-11-29; Perplexity `/session/` bookmarks, its first); the live test pipeline: item E part 1 done (29 new live checks), the loops switched on and the owner starting the daily session (2026-12-12/13; CHANGELOG's December entry, DEC-067 to DEC-073), next the lab's code-fix loop change (its live fix check starting by itself), with item E part 2 waiting for the long chats — the CI rebuild MERGED (PR #95, `d3f3d16`, 2026-11-12; `ci-ok` the one required check, DEC-064); v12.19 MERGED (PR #94, `b0fee35`; Gemini's full question list on open); v12.18 MERGED (PR #93, `ab7ea21`); v12.17 MERGED (PR #92); v12.16 MERGED (PR #90); now: the live test system (DEC-065, item 5) — Experiment 1 complete 2026-11-19 (40/40 page loads accepted, no stop rule), waiting for the owner's plan for the rest of the pipeline; then Grok — owner acceptance: one consolidated pass at about v12.20 (DEC-062); live confirmation status: DEC-031
+## Current Status: v12.25 (PR #122, 2026-12-31; Gemini's rebuilt page beside the old one, DEC-077); v12.24 MERGED (PR #120, `59ce1a1`, 2026-12-31; Claude: answer bookmarks land in long chats, rows counted as the page draws them, DEC-076); v12.23 MERGED (PR #119, `e74a799`, 2026-12-29; Claude: jumps on the paged history, the meter knows Opus 5.6 and Sonnet 5.6, DEC-074 and DEC-075); v12.22 MERGED (PR #113, 2026-12-02; Claude: Fable 5.2's 1M window in the meter, found by the owner's Safari smoke check of v12.21); v12.21 MERGED (PR #111, `597385d`, 2026-12-01; Grok's questions on its new chat markup, the live test pipeline's second fix end to end); v12.20 MERGED (PR #108, `f03cb12`, 2026-11-29; Perplexity `/session/` bookmarks, its first); the live test pipeline: item E part 1 done (29 new live checks), the loops switched on and the owner starting the daily session (2026-12-12/13; CHANGELOG's December entry, DEC-067 to DEC-073), next the lab's code-fix loop change (its live fix check starting by itself), with item E part 2 waiting for the long chats — the CI rebuild MERGED (PR #95, `d3f3d16`, 2026-11-12; `ci-ok` the one required check, DEC-064); v12.19 MERGED (PR #94, `b0fee35`; Gemini's full question list on open); v12.18 MERGED (PR #93, `ab7ea21`); v12.17 MERGED (PR #92); v12.16 MERGED (PR #90); now: the live test system (DEC-065, item 5) — Experiment 1 complete 2026-11-19 (40/40 page loads accepted, no stop rule), waiting for the owner's plan for the rest of the pipeline; then Grok — owner acceptance: one consolidated pass at about v12.20 (DEC-062); live confirmation status: DEC-031
 
 **v12.19 (PR #94, merged 2026-11-08 as `b0fee35` before acceptance, a waiver by design, DEC-062; DEC-058's addendum
 PR, from the owner's spec of 2026-11-05, `docs/specs/v12.19-spec.md`; DEC-063).** Gemini's full question list on open
@@ -1938,6 +1938,22 @@ All platform-specific data is consolidated into a single `PLATFORMS` registry. A
 46. **`check-gm-storage` G6 fails under load (seen 2026-12-30, v12.24's final run).** With four probe lanes in parallel it
     failed on Chromium and Firefox (two writes of one key landing out of order, the stub finishing the first last); alone
     it passed 2 of 2 on each, and on v12.23. A timing check; its stub's delays could be made independent of load.
+47. **CI does not run `check-gemini-new-page` (v12.25).** Its four runs (`--part 1`, `--part 2`, `--history`, `--gaps`, about 19
+    minutes one after another on this Mac) are in `npm run test:probes` only; `.github/scripts/probe-lanes.sh` needs them in a lane.
+48. **Gemini's rebuilt page: the chat input is not found (v12.25).** It is a new editor that `findChatInput` does not know:
+    inserting text falls back to the clipboard and the "/" menu does not open.
+49. **Gemini: a flag drawn during a slow chat switch saves into the new chat (v12.17's risk, wider in v12.25, Tier 3 round
+    5).** Also for an answer that gets its id after the switch, while the old turns linger. Needs a live timing first.
+50. **Gemini's rebuilt page: questions with no answer, the rest (v12.25, Tier 3 rounds 4 and 5; whether Gemini ever leaves one
+    out of its history is unmeasured).** A leading id-less question can take the jump of an older identical one that is not
+    loaded; a mixed run with twins counts too many as missing; `held()` ignores their order; an image-only one can take the
+    next question's place; with Q1 missing from the history, Q2 reads as the start; two reasons to refresh can take turns
+    behind the 15 s cooldown; two unanswered turns read as a malformed payload; an edit past 200 characters gets no new read;
+    an answer that fills in right after the first load is not read again; the Summary's export lacks the note. Weak checks:
+    N3 (swapped keys), N10-N13 (an empty id), N14 (a guessed twin), G10 on the rebuilt markup (the 8 s timer, covered by the
+    history probe).
+51. **Gemini's gallery numbers a picture among the loaded questions, not the chat's (seen in v12.25, older).** With turns 23-32
+    loaded, turn 25's picture reads "Q#3". The jump is right.
 
 ---
 

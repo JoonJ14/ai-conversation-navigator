@@ -373,6 +373,25 @@ If a step fails, the console's `[ACN] history:` lines and, with `localStorage.ac
 
 ---
 
+## v12.25 (PR #122): Gemini's rebuilt page, and the old one
+
+Confirm `data-acn-version` reads **12.25** first. Your account had the old page on 2026-12-31; if yours has changed (the
+console's `document.querySelector('[data-chat-scrollport]')` is not null), note it beside the result.
+
+54. **Gemini, jumps** (`96b519c1`): reload, Navigate to Q1, then Q17, then Q32: each lands in one click, no toast.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+55. **Gemini, bookmarks:** flag a question and its answer, reload, click each card from the bottom of the chat: each lands.
+    Delete both with their ✕.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+56. **Gemini, Search and the export:** a word from an early answer is found and its result lands; the export holds 32
+    questions and 32 answers.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+57. **Only if your account gets the rebuilt page:** the same on a long chat, and the image gallery on a chat with an
+    upload. None of these was checked live there.
+    Safari [ ]  Chrome [ ]  Firefox [ ]
+
+---
+
 ## Template for the next PR's section
 
 ```
