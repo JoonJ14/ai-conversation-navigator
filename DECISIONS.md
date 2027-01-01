@@ -1319,6 +1319,10 @@ review record. Updated 2026-12-29:
   working from `docs/acceptance-checklist.md` (seeded from PRs #88, #90, #92 and #93; each PR appends its steps).
   Until then a version's "owed" line below is expected, not an open problem; waivers are still recorded above. An
   optional 5-minute Safari smoke check after each merge is recorded under its version as "Safari smoke check".
+- **v12.25 (PR #122, a waiver by design, DEC-062; Gemini's rebuilt page, DEC-077).** Checked live by the session, on the
+  final build (`e47efb1`, sha256 `f2d8b5cd…`), Chrome + Tampermonkey only: the rebuilt page in Navi Mac (three
+  questions; jump, flags, bookmarks) and the old page in the owner's Chrome (`96b519c1`; jumps, both bookmark kinds after a
+  reload). Safari and Firefox: not reported. Acceptance steps 54-57.
 - **v12.24 (PR #120, a waiver by design, DEC-062; Claude's merged answer rows, DEC-076).** **The owner's reports
   (2026-12-31), exactly as given:** on v12.24 in Safari, a far answer bookmark on Claude lands in one click; in Firefox
   and on Linux, the same (the Linux browser not named). Steps 51-53 not reported step by step; Chrome + Tampermonkey's
@@ -12576,3 +12580,41 @@ as live), PJ26. Not gated (reasoned from the code): the `data-perf-row` refusal,
 `ciRowsMatchSnapshot`'s attachment-only questions, the legacy ordinal change, the proof caches' keys and the refetch
 check. Codex round 5 was the cap: its fixes were reviewed by no local round. The live A100 failure is not reproduced by the mock (its row heights are another chat's); the live
 check is its gate.
+
+## DEC-077: Gemini's Two Pages Share One Way to Find a Turn; a Turn With No Id Is Placed, and an Old Positional Bookmark Is Never Bound on the Rebuilt Page (2026-12-31)
+
+**Date:** 2026-12-31 | **Stage:** v12.25 | **Layer:** 1 (DOM-REFERENCE, Gemini, "December 2026")
+
+### Context
+Gemini serves a rebuilt page to some accounts and the old one to others. The turn's 16-hex id, the key of every Gemini
+bookmark, moved from the turn's container to its answer, so a question with no answer has no id. How the rebuilt page loads
+older turns is unmeasured.
+
+### Decision
+- **One block finds turns on both pages;** new Gemini code goes through it. `getUserMessages` and `getAIMessages` keep
+  their selectors as literals, because the lab's selector inventory reads them from there.
+- **`gmIxAlign` is the only place that decides which indexed turn an id-less turn is:** a run after a known turn takes the
+  index's next turns in order, a run before one the turns just above, each only where the question reads the same. Two in a
+  run that read the same are placed only if the whole run fits; else none is ("twins").
+- **An unplaced question is never silent:** the self-check reads "pending", the export counts it, the panels say how many
+  are missing once no answer is on its way. At most three reads are made for it.
+- **Nothing is inferred from a short page there** (`gmHistCounts()` is false). A ready index decides whether the start is
+  loaded, also against an earlier verdict.
+- **Old positional bookmarks are never bound on the rebuilt page** (`_bmIxProveLegacy`, `_bmGmProveLegacy`).
+
+### Alternatives considered
+- **Bind an old bookmark on proof, as on the old page** (text, place, uniqueness). We expected the index to make the proof
+  stronger. Then: only with no unplaced question on the page; then only with the whole chat on the page. Codex found a
+  counterexample each time, because a question missing from the history and not on the page leaves no trace. The cost of
+  never binding is a "Q#?" card to delete and make again; the cost of a wrong binding is a bookmark that silently opens
+  another question, or is deleted as a duplicate. Rejected.
+- **Give id-less turns a made-up key:** it would have to change when the answer arrives, and a bookmark saved meanwhile
+  would be lost. Such a question gets no flag until it has its id.
+- **Tie each turn's element to the chat it was first seen in**, against a flag drawn during a slow chat switch (Codex round
+  5, called critical there; the v12.17 risk in ROADMAP, wider): not done. If the page reuses elements between chats, which
+  is unmeasured, flags would vanish in ordinary use. Logged (ROADMAP 49).
+
+### Gates
+`probes/check-gemini-new-page.js`: the index, history and bookmark probes on the rebuilt markup, plus N1-N14 (questions
+with no answer: listed, jumped to, asked for once, never "complete", never mismatched; old bookmarks N10-N13). `f3db089`
+fails N10 and N11, `b11c193`'s script N13 and N14.

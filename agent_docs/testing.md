@@ -45,7 +45,8 @@ flakes"; DEC-066).
 ## When to run the whole suite (CLAUDE.md rule 7, since 2026-11-07)
 
 **The rule.** Each build step verifies with its **own** gates (`--only`) and the probes related to what it touched
-(a Gemini index change: `check-gemini-index`, plus `check-gemini-history` and `check-feature-gaps` for the fallback),
+(a Gemini change: `check-gemini-index`, and the same on the rebuilt page with `check-gemini-new-page` (`--history`,
+`--gaps`; not in CI, ROADMAP 47), plus `check-gemini-history` and `check-feature-gaps` for the fallback),
 plus `--proof` against the previous release for any new gate. The full suite, `npm test` and every probe (`npm run
 test:probes`), runs **once per stage**: at a build stage's end, before the live test, and in the final run; never
 after every step. No verifier agent per step: the review gates are Tiers 1–3, then GitHub Codex (git-workflow.md,

@@ -4,6 +4,54 @@ All notable changes to this project will be documented in this file. Each entry 
 
 ---
 
+## [12.25 — Gemini: Navi Works on the Rebuilt Page and on the Old One] — 2026-12-31
+
+**PR:** #122 | **Change:** one block of helpers finds a Gemini turn, its question, answer, id and scroller on either page
+(`gmTurnEls`, `gmTurnId`, `gmTurnById`, `gmTurnOf`, `gmQuestionIn`, `gmAnswerIn`, `gmScrollerEl`); turns with no id are
+placed beside the index by one alignment (`gmIxAlign`); `@version` and `ACN_VERSION` 12.25. Decision: DEC-077.
+Problem and debugging: TROUBLESHOOTING, "Gemini's rebuilt page". Perplexity: no change (below).
+
+### Problem
+- **The live session of 2026-12-31** (Navi Mac Safari, Chrome, Firefox; Navi Windows Chrome; v12.24): on Gemini the jump
+  to question 1 and the bookmark flags failed and the index check no longer read "ok", while Navigate's list, Search and
+  the export worked. On Perplexity Navigate fell back to the page and bookmarks had no key.
+
+### Root cause
+- **Gemini serves a rebuilt page beside the old one** (Layer 1). Measured [Navi Mac Chrome, test account, v12.24]:
+  `div.conversation-container`, `infinite-scroller.chat-history`, `div.query-text` and `model-response` are gone; the
+  history read is unchanged, which is why the list survived. The turn's 16-hex id is still there, on the answer only
+  (`data-model-response-turn-id="r_<id>"`), and equals the history's id 3 of 3. The owner's account got the old page the
+  same day, so both are live.
+- **Perplexity answers the thread read with 403** for the test account, through both transports; the owner's own account
+  gets 200. Why is not known. It is a refusal, so nothing was built around it (the owner's rule).
+
+### Approach
+- **One place that knows a turn**, for both pages, instead of new selectors in each function. Bookmarks keep their keys.
+- **A question with no answer has no id there.** `gmIxAlign` places it by its neighbours and its text, and the self-check,
+  jumps, export, history tracker and pager all go by that. One it cannot place: the export names it at once; Navigate,
+  Search and Summary say how many are not listed; the newest page is read for it at 20 s, 60 s and 180 s, then no more.
+- **The start of a chat** is not inferred from a page of fewer than 10 turns there (its page size is unmeasured): a ready
+  index decides, or 8 s at the top once no index is on its way. A jump's page cap there is the chat's turns + 2.
+- **Old positional bookmarks (made before v12.17) are never bound automatically on the rebuilt page.** They read "Q#?" and
+  can be deleted. Built first with proof rules; four review rounds each found a way a failed question's bookmark could be
+  bound to its retry (DEC-077). The old page keeps its rule.
+
+### Results
+- **Live, rebuilt page** [Navi Mac Chrome, test account, three questions, the final build by hash]: every check that could
+  be judged passes: load, Navigate, order, numbers, the jump to Q1, flags, both standing bookmarks, adding, numbering,
+  keeping and deleting. v12.24 on the same page fails the jump, the flags and the index check.
+- **Live, old page** [the owner's Chrome, `96b519c1`, 32 questions, the final build]: first, middle and last jumps land; a
+  question and an answer bookmark land after a reload; index check "ok". Search and the export were checked on the first
+  v12.25 commit (`e017118`). Perplexity `de5dd7ce`: 12 listed, three jumps land.
+- **Suite and probes** (Chromium): 562 of 562, every probe green. New: `probes/check-gemini-new-page.js` runs the Gemini
+  index, history and bookmark probes on the rebuilt markup, with its own checks N1-N14; v12.24 fails it.
+
+### Known limits
+- **Not checked live:** loading older turns, far jumps and the gallery on the rebuilt page (the test chat has three turns);
+  they are covered by the mock only.
+- **CI does not run the new probe:** the lanes are listed in `.github/scripts/probe-lanes.sh` (ROADMAP 47).
+- The rebuilt page's chat input is not found: inserting text falls back to the clipboard (ROADMAP 48).
+
 ## [12.24 — Claude: Answer Bookmarks Land in Long Chats; Rows Counted as the Page Draws Them] — 2026-12-30
 
 **PR:** #120 | **Change:** the render predicate gives an empty answer entry right after an answer no row of its own

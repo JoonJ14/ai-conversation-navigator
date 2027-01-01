@@ -70,6 +70,11 @@ then Navigate shows a note, `data-acn-history="partial"`. A far loaded question 
 (`gmLandFar`, the core `orbLandFarIn` shared with Claude's `ciLandFar`): off-screen turns are
 `content-visibility: auto`, so a glide renders and grows every turn it passes.
 
+**Two Gemini pages are live (v12.25, DEC-077).** `gmTurnEls`, `gmTurnId`, `gmTurnById`, `gmTurnOf`, `gmQuestionIn`,
+`gmAnswerIn` and `gmScrollerEl` are the one place that knows both; never name a Gemini container elsewhere. On the rebuilt
+page the id is on the answer, so a question with no answer has none: `gmIxAlign` places it beside the index, and everything
+that compares the page with the index goes through it. `gmHistCounts()` is false there: a short page proves nothing.
+
 **Since v12.19, Gemini's `/app/<id>` chats have an index of their own (DEC-063).** The whole chat comes from Gemini's
 own history read, `hNvQHb` (`gmIxFetch`): POSTed through `fetch` with a form body and the page token read from inline
 script text (`gmIxReadAt`), page size 100 following the cursor, parsed by `gmIxParse` (`)]}'`, line frames, the
@@ -502,7 +507,7 @@ data-acn-history="partial"              -> Gemini (v12.16, DEC-057): the note in
                                            Since v12.19 not drawn while Gemini's index is ready (gmListNote)
 data-acn-index-check="ok|pending|mismatch" -> On #acn-zone (Gemini, v12.19, DEC-063): the self-check's verdict. ok:
                                            the turns shown matched the index; pending: nothing to compare yet (30 s
-                                           grace); mismatch: the last check failed, kept while the list is the DOM's
+                                           grace), or a question with no id it cannot place (the rebuilt page, v12.25); mismatch: the last check failed, kept while the list is the DOM's
                                            (re-marked on a re-injected zone). Removed with the index (ixInvalidate)
 data-acn-role="paging-status"           -> #acn-paging-status (Gemini, v12.19): "Loading earlier messages…" while a jump
                                            pages history in, with data-acn-paging-pages (pages in so far) and
