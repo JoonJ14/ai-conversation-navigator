@@ -58,15 +58,21 @@ if (name === 'check-gemini-index.js') {
         return { t0, reads: async () => (await h.calls()).list.length - c0, first: async (ms) => {
             while (Date.now() - t0 < ms) { if ((await h.calls()).list.length > c0) return Date.now() - t0; await sleep(200); } return null; } };
     };
+    const hash = (text, at) => fnv(String(at) + '|' + text.substring(0, 200));
+    const oldMark = (id, text, at) => ({ id, schema: 1, entityType: 'user-msg', contentHash: hash(text, at), msgUuid: null, preview: text, msgIndex: at, createdAt: 1, platform: 'gemini.google.com' });
+    const boundTo = async (h, url) => { const s = await h.page.evaluate(() => { const v = window.__acnStore ? window.__acnStore()['acn-bookmarks-v1'] : null; return typeof v === 'string' ? JSON.parse(v) : v; });
+        return s && s[url] && s[url].bookmarks[0] ? s[url].bookmarks[0].msgUuid || null : 'no record'; };
     const jumpTo = async (h, n) => {
         await h.page.evaluate("window.__mockGemini.userScroll('bottom')");
         await sleep(600);
         await h.page.evaluate((n) => { const q = document.querySelectorAll('[data-acn-role="nav-item"]')[n - 1]; if (q) q.click(); }, n);
-        await h.settle(60000, 1500);
-        return h.page.evaluate((n) => {
+        const settled = await h.settle(60000, 1500);
+        return h.page.evaluate(([n, settled]) => {
             const e = document.querySelector('[data-mock-turn="' + n + '"] [data-testid="user-prompt-content"]'), b = e && e.getBoundingClientRect();
-            return { inView: !!b && b.bottom > 0 && b.top < innerHeight, toasts: (window.__acnToasts || []).slice() };
-        }, n);
+            const m = document.querySelector('[data-acn-jump-target]'), toasts = (window.__acnToasts || []).slice();
+            const inView = !!b && b.bottom > 0 && b.top < innerHeight, marked = !!e && !!m && (e === m || e.contains(m) || m.contains(e)) && !m.querySelector('[data-mock-turn]');
+            return { ok: settled && inView && marked && !toasts.length, settled, inView, marked, toasts };
+        }, [n, settled]);
     };
     await par([
         fixture(['N1'], async (r) => {
@@ -77,7 +83,7 @@ if (name === 'check-gemini-index.js') {
             await sleep(2000);
             const v = await h.nav(), s = await jumpTo(h, 30);
             r.check('N1', 'new', 'turn 30 has no answer, so no id: the index stays ready and "ok" with 32 listed, one read, and its question is jumped to',
-                    v0.count === '32' && v.count === '32' && v.check === 'ok' && v.banner === null && h.hits.length === 1 && s.inView && !s.toasts.length,
+                    v0.count === '32' && v.count === '32' && v.check === 'ok' && v.banner === null && h.hits.length === 1 && s.ok,
                     fmt(v) + ' reads=' + h.hits.length + ' landing=' + JSON.stringify(s));
             await h.close();
         }),
@@ -118,7 +124,7 @@ if (name === 'check-gemini-index.js') {
             await h.waitReady(6, 8000);
             await sleep(1500);
             const v = await h.nav(), s = await jumpTo(h, 1);
-            r.check('N4', 'new', 'the chat\\'s FIRST question has no answer: 6 listed, "ok", and it is jumped to', v.count === '6' && v.check === 'ok' && s.inView && !s.toasts.length,
+            r.check('N4', 'new', 'the chat\\'s FIRST question has no answer: 6 listed, "ok", and it is jumped to', v.count === '6' && v.check === 'ok' && s.ok,
                     fmt(v) + ' landing=' + JSON.stringify(s));
             await h.close();
         }),
@@ -144,10 +150,17 @@ if (name === 'check-gemini-index.js') {
             await sleep(3000);
             const x = await h.page.evaluate('window.__h.exportFull()');
             await h.openNav();   // the export's own panel replaced Navigate
-            const v = await h.until((x) => x.count === '33', 75000, 500), n = await s.reads();
+            let second = null, bad = false, v = await h.nav();
+            while (Date.now() - s.t0 < 80000 && v.count !== '33') {
+                if (second === null && await s.reads() >= 2) second = Date.now() - s.t0;
+                bad = bad || v.banner === 'degraded' || v.check === 'mismatch';
+                await sleep(300);
+                v = await h.nav();
+            }
+            const n = await s.reads();
             r.check('N6', 'new', 'the first newest page leaves the unanswered question out: asked again at 60 s, then listed (2 reads, never degraded); an export before that says a message on screen is not in the file',
-                    /1 message on screen/.test(x || '') && !/complete conversation history/.test(x || '') && v.count === '33' && v.items[32] === SENT && n === 2 && v.banner === null,
-                    'export names it=' + /1 message on screen/.test(x || '') + ' reads=' + n + ' ' + fmt(v));
+                    /1 message on screen/.test(x || '') && !/complete conversation history/.test(x || '') && v.count === '33' && v.items[32] === SENT && n === 2 && v.banner === null && !bad && (second === null || second >= 59500),
+                    'second read at ' + second + ' ms, degraded meanwhile=' + bad + ' export names it=' + /1 message on screen/.test(x || '') + ' reads=' + n + ' ' + fmt(v));
             await h.close();
         }),
         fixture(['N7'], async (r) => {
@@ -156,7 +169,45 @@ if (name === 'check-gemini-index.js') {
             await h.openNav();
             await h.waitReady(32, 8000);
             const s = await jumpTo(h, 1), v = await h.nav();
-            r.check('N7', 'new', 'every page\\'s first question has no answer: the jump to Q1 still pages to it', s.inView && !s.toasts.length && v.count === '32', fmt(v) + ' landing=' + JSON.stringify(s));
+            r.check('N7', 'new', 'every page\\'s first question has no answer: the jump to Q1 still pages to it', s.ok && v.count === '32', fmt(v) + ' landing=' + JSON.stringify(s));
+            await h.close();
+        }),
+        fixture(['N10'], async (r) => {
+            const X = 'A prompt that failed and was sent again, about libration points?', url = 'https://gemini.google.com/app/' + C6;
+            const store = { 'acn-bookmarks-v1': JSON.stringify({ [url]: { bookmarks: [oldMark('bm_x', X, 2)] } }) };
+            const h = await open(r, ['N10'], C6, { qText: { 3: X, 4: X }, noAnswer: { 3: true }, rpc: { omit: { 3: true } } }, { store });
+            if (!h) return;
+            await h.openNav();
+            const v = await h.waitReady(5, 8000);
+            await sleep(3000);
+            const u = await boundTo(h, url);
+            r.check('N10', 'new', 'an old positional bookmark on a failed question the index does not hold: never bound to its retry, which took its place in the index', v.count === '5' && u === null, fmt(v) + ' bound=' + u);
+            await h.close();
+        }),
+        fixture(['N11'], async (r) => {
+            const url = 'https://gemini.google.com/app/' + C32, Q5 = 'The fifth question, asked again much later?';
+            const store = { 'acn-bookmarks-v1': JSON.stringify({ [url]: { bookmarks: [oldMark('bm_5', Q5, 4)] } }) };
+            const h = await open(r, ['N11'], C32, { qText: { 5: Q5, 27: Q5 }, loadDelayMs: 60000, rpc: { delayMs: { full: 14000 } } }, { store });
+            if (!h) return;
+            await h.openNav();
+            await h.page.evaluate("window.__mockGemini.userScroll('top')");
+            await sleep(11000);
+            const mid = await h.nav(), u0 = await boundTo(h, url), v = await h.waitReady(32, 15000);
+            await sleep(1500);
+            const u = await boundTo(h, url);
+            r.check('N11', 'new', 'an old positional bookmark on Q5, repeated by Q27, with the history and the index both slow: 11 s at the top bind nothing, nor does the index',
+                    mid.count === '10' && u0 === null && v.count === '32' && u === null, 'mid=' + fmt(mid) + ' bound=' + u0 + ' then ' + fmt(v) + ' bound=' + u);
+            await h.close();
+        }),
+        fixture(['N9'], async (r) => {
+            const h = await open(r, ['N9'], C32, { noAnswer: { 30: true }, rpc: { omit: { 30: true } } });
+            if (!h) return;
+            await h.openNav();
+            await h.waitReady(31, 8000);
+            await sleep(2500);
+            const v = await h.nav(), text = await h.page.evaluate(() => { const b = document.querySelector('.acn-ci-note'); return b ? b.textContent : ''; });
+            r.check('N9', 'new', 'an unanswered question the index never held, between two it holds: Navigate says one question on the page is not listed, and no read is repeated',
+                    /1 unanswered question on the page not listed/.test(text) && v.check === 'pending' && h.hits.length === 1, fmt(v) + ' note=' + JSON.stringify(text) + ' reads=' + h.hits.length);
             await h.close();
         }),
         fixture(['N8'], async (r) => {
@@ -175,7 +226,7 @@ if (name === 'check-gemini-index.js') {
     src = src.slice(0, at) + i13 + i13b + src.slice(end);
     const at14 = src.lastIndexOf('\n', src.indexOf("await seq(fixture(['I14']")) + 1;
     src = src.slice(0, at14) + own + src.slice(at14);
-    src = one(src, "'I13', 'I13b', 'I14',", "'I13', 'I13b', 'N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'I14',");
+    src = one(src, "'I13', 'I13b', 'I14',", "'I13', 'I13b', 'N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9', 'N10', 'N11', 'I14',");
     src = one(src, `document.querySelectorAll('img[data-test-id="uploaded-img"]'), function (i) { return i.getAttribute('src'); }`,
               `document.querySelectorAll('[data-mock-turn] img'), function (i) { return i.getAttribute('src'); }`);
     // A jump's page cap there is the chat's turns + 2 (the page size is unmeasured).

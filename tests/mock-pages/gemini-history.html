@@ -97,6 +97,7 @@
                     the FIRST newest-page read after a send() answers late, once: 'drop' leaves the newest
                     turn out (a turn the server does not list yet), 'half' holds the first half of the
                     newest turn's answer markdown (an answer caught mid-write that has finished on the page)
+                    omit: { n: true } the read never lists turn n (v12.25: a failed question; UNMEASURED live)
        domOrder:    { drop: n } turn n is never rendered in the DOM (the read lists it); { swap: [a, b] }
                     turns a and b render in each other's place, each with its own id and text (the
                     self-check's gap and order rules; not live measurements)
@@ -636,7 +637,7 @@
             rec.cursorOut = cursorFor(chat, off);
             P = [[], rec.cursorOut, null, []];
         } else {
-            for (var k = off; k < Math.min(N, off + size); k++) turns.push(rpcTurn(chat, N - k, late === 'half' && k === 0));   // newest first
+            for (var k = off; k < Math.min(N, off + size); k++) if (!RPC.omit || !RPC.omit[N - k]) turns.push(rpcTurn(chat, N - k, late === 'half' && k === 0));   // newest first
             rec.cursorOut = off + size < N ? cursorFor(chat, off + size) : null;
             // cursor-repeat: the second page hands back the cursor the first one gave.
             if (mode === 'cursor-repeat' && rec.cursorIn && rec.cursorOut) rec.cursorOut = rec.cursorIn;

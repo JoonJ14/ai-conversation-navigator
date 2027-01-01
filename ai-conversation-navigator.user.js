@@ -4027,9 +4027,15 @@
     // keeps the FIRST pending rescan, and since a sent message's newer turn starts a grace, a 30 s one held
     // back every sooner one meanwhile, the settle and cooldown rescans of that message's answer among them
     // (the I11g run, Playwright chromium: its settled read went at 31 s instead of ~16 s).
-    var _gmIxGraceTimer = null;
+    // The earliest of the deadlines asked for is kept.
+    var _gmIxGraceTimer = null, _gmIxGraceAt = 0;
     function gmIxGraceRescan(ms) {
-        if (_gmIxGraceTimer !== null) return;
+        var at = Date.now() + Math.max(1000, ms);
+        if (_gmIxGraceTimer !== null) {
+            if (at >= _gmIxGraceAt) return;
+            clearTimeout(_gmIxGraceTimer);
+        }
+        _gmIxGraceAt = at;
         _gmIxGraceTimer = setTimeout(function () {
             _gmIxGraceTimer = null;
             try { scanConversation(true); } catch (e) {}
@@ -4039,7 +4045,8 @@
     // index, -1 = not held), open, shown }. open: a turn with no id on the rebuilt page (gmTurnOpen). Those are
     // placed by their neighbours and their text: a run of them after a known turn takes the index's next turns
     // in order, a run with only a known turn below it (or nothing) the ones just above, each only where the
-    // question reads the same (not drawn yet: taken). On the old page no turn is open and k is the id's alone.
+    // question reads the same (not drawn yet: taken). Two that read the same with fewer places than questions:
+    // none of the run is placed (which of them the index holds cannot be told). On the old page no turn is open and k is the id's alone.
     function gmIxAlign() {
         var map = gmIxTurnMap(), turns = map ? gmHistTurns(gmScrollerEl()) : [], out = [], i, j, x, k;
         for (i = 0; i < turns.length; i++) {
@@ -4053,7 +4060,9 @@
             if (!out[i].open) continue;
             for (; j < out.length && out[j].open; j++) {}
             for (x = i; x < j; x++) out[x].shown = gmIxQKey(gmIxShownQuestion(out[x].turn));
-            var lo = i ? out[i - 1] : null, hi = j < out.length ? out[j] : null;
+            var lo = i ? out[i - 1] : null, hi = j < out.length ? out[j] : null, seen = {}, twice = false;
+            for (x = i; x < j; x++) { twice = twice || (!!out[x].shown && seen['q' + out[x].shown] === 1); seen['q' + out[x].shown] = 1; }
+            if (twice && (hi && hi.k >= 0 ? hi.k : map.n) - (lo ? lo.k + 1 : 0) < j - i) continue;
             if (lo) {
                 if (lo.k < 0) continue;
                 for (x = i, k = lo.k + 1; x < j && k < (hi && hi.k >= 0 ? hi.k : map.n); x++) if (same(out[x], k)) out[x].k = k++;
@@ -4064,7 +4073,7 @@
         return out;
     }
     // The open turns as mounted() entries. One the index holds: its question's position and id. One it does not
-    // hold: pos -1 at once (the export names it), and, after every turn with an id, `ask`: the newest page may be
+    // hold: pos -1 at once (the export names it); `left`: no answer is on its way, so the panels name it too; and, after every turn with an id, `ask`: the newest page may be
     // read for it, GM_IX_OPEN_ASK_MS after it was first seen and no more often than that list. So a sent message
     // whose answer is on its way costs no read more, and a stopped one the server lists late is still found.
     var GM_IX_OPEN_ASK_MS = [20000, 60000, 180000];
@@ -4083,11 +4092,12 @@
             }
             if (!al[i].shown) continue;
             var sig = 'open:' + (prev < 0 ? '' : al[prev].id) + ':' + (i - prev) + ':' + contentHash(al[i].shown, 0);
-            var e = { pos: -1, key: sig, el: q, open: true, ask: null }, now = Date.now();
+            var e = { pos: -1, key: sig, el: q, open: true, ask: null, left: i < lastId }, now = Date.now();
             out.push(e);
             if (i < lastId) continue;
             var rec = _gmIx.open[sig] || (_gmIx.open[sig] = { at: now, asked: 0 }), due = 0;
             while (due < GM_IX_OPEN_ASK_MS.length && now - rec.at >= GM_IX_OPEN_ASK_MS[due]) due++;
+            e.left = due > 0;
             if (due > rec.asked) { e.key = sig + ':' + due; e.ask = { rec: rec, due: due }; }
             else if (due < GM_IX_OPEN_ASK_MS.length) gmIxGraceRescan(rec.at + GM_IX_OPEN_ASK_MS[due] - now + 500);
         }
@@ -4638,12 +4648,16 @@
                 return false;
             }
             var mounted = a.mounted();
-            var byPos = {}, stale = '', maxPos = -1, openAsk = null;
+            var byPos = {}, stale = '', maxPos = -1, openAsk = null, open = 0, left = 0;
             for (var i = 0; i < mounted.length; i++) {
                 if (mounted[i].pos >= 0) {
                     byPos[mounted[i].pos] = mounted[i].el;
                     if (mounted[i].pos > maxPos) maxPos = mounted[i].pos;
-                } else if (mounted[i].open) { if (mounted[i].ask && !openAsk) openAsk = mounted[i]; }   // Gemini (v12.25): last of all
+                } else if (mounted[i].open) {   // Gemini (v12.25): its read comes last of all
+                    open++;
+                    if (mounted[i].left) left++;
+                    if (mounted[i].ask && !openAsk) openAsk = mounted[i];
+                }
                 else if (!stale) stale = mounted[i].key;
             }
             // An answer the index holds too little of (v12.17, Tier 3 r4): mounted but not indexed (it
@@ -4738,10 +4752,12 @@
             // which still lists the abandoned follow-ups. At the bottom of the scroller the
             // last mounted question IS the conversation's last, so an index listing more
             // than that is stale (GitHub Codex, PR #78).
-            if (!stale && maxPos >= 0 && _ix.entries.length &&
+            // Not with an open question on the page (v12.25): that one has its own, bounded reads.
+            if (!stale && !open && maxPos >= 0 && _ix.entries.length &&
                 maxPos < _ix.entries[_ix.entries.length - 1].position) {
                 if (ixAtBottom(mounted[0].el)) stale = 'tail:' + maxPos;
             }
+            _ix.open = open; _ix.left = left;
             if (openAsk && (!stale || stale === _ix.actedSig)) stale = openAsk.key;
             _questions = _ix.entries.map(function (e) {
                 return { element: byPos.hasOwnProperty(e.position) ? byPos[e.position] : null,
@@ -4809,7 +4825,7 @@
     }
 
     function ixFingerprint() {
-        return _ix.status + '|g' + _ix.indexGen + '|r' + (_ix.refreshFailed ? '1' : '0');
+        return _ix.status + '|g' + _ix.indexGen + '|r' + (_ix.refreshFailed ? '1' : '0') + (_ix.left ? '|o' + _ix.left : '');
     }
 
     function ixRenderBanner(list) {
@@ -4837,6 +4853,7 @@
             var notes = [];
             if (_ix.truncated) notes.push('only the first ' + _ix.truncated + ' entries are listed');
             if (_ix.refreshFailed) notes.push('refresh failed \u2014 showing the last good snapshot');
+            if (_ix.left) notes.push(_ix.left + ' unanswered question' + (_ix.left !== 1 ? 's' : '') + ' on the page not listed here');
             if (notes.length) {
                 banner = createElement('div', {
                     className: 'acn-ci-banner acn-ci-note',
@@ -8794,12 +8811,14 @@
 
     // The turn the view is on, for a caller that puts the view back after paging ("Load full history"):
     // the first turn with an id whose bottom is below the view's top, and its top's distance from that
-    // top. Null without one.
+    // top. On the rebuilt page one with no id by its element (v12.25). Null without one.
     function gmViewAnchor(sc) {
         var t = gmHistTurns(sc), top = sc.getBoundingClientRect().top + sc.clientTop;
         for (var i = 0; i < t.length; i++) {
             var r = t[i].getBoundingClientRect();
-            if (r.bottom > top && GM_TURN_ID_RE.test(gmTurnId(t[i]))) return { id: gmTurnId(t[i]), offset: Math.round(r.top - top) };
+            if (r.bottom <= top) continue;
+            if (GM_TURN_ID_RE.test(gmTurnId(t[i]))) return { id: gmTurnId(t[i]), offset: Math.round(r.top - top) };
+            if (gmTurnOpen(t[i])) return { id: 'no-id', el: t[i], offset: Math.round(r.top - top) };
         }
         return null;
     }
@@ -9290,7 +9309,7 @@
             if (!stillMine()) { finish('superseded', null); return; }
             if (!sc.isConnected) { finish('container-gone', null); return; }
             if (document.visibilityState !== 'visible') { setTimeout(step, GM_PAGE_POLL_MS); return; }
-            var t = gmTurnById(anchor.id);
+            var t = anchor.el || gmTurnById(anchor.id);
             if (!t || !sc.contains(t)) { finish('lost', null); return; }
             var off = Math.round(t.getBoundingClientRect().top - (sc.getBoundingClientRect().top + sc.clientTop) - anchor.offset);
             if (Math.abs(off) <= IX_JUMP_ALIGN_TOL) { finish('aligned', off); return; }
@@ -14449,6 +14468,7 @@
     var _bmIxProveSeen = '';
     function _bmIxProveLegacy(items) {
         if (_bmIxState() !== 'ready') return false;
+        if (_ix.open) return false;   // Gemini (v12.25): a question the index does not hold may be the record's own
         var list = getConversationBookmarks(), i, k, any = false;
         for (i = 0; i < list.length; i++) {
             if (list[i].entityType === 'user-msg' && !list[i].msgUuid) { any = true; break; }
@@ -14680,6 +14700,7 @@
     var _bmGmProveSeen = '';
     function _bmGmProveLegacy() {
         if (!_bmGmFinal()) return false;
+        if (!gmHistCounts()) return false;   // the rebuilt page (v12.25): its start is not proven by the DOM; the index binds
         var list = getConversationBookmarks(), i, any = false;
         for (i = 0; i < list.length; i++) {
             if (list[i].entityType === 'user-msg' && !list[i].msgUuid) { any = true; break; }
