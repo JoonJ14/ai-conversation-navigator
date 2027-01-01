@@ -16,9 +16,10 @@ words in the lab's `docs/HANDOFF.md`, "Next session"; the broker's Keychain gap 
    wrong question. Do not put the binding back with another exception (DEC-077).
 3. **Perplexity: no change.** Its thread read answers 403 to the test account and 200 to the owner's. TROUBLESHOOTING has it
    as OPEN. The owner decides what to do; do not work around it.
-4. **The lab, two PRs of its own:** the checker, recorder and CI copy know the rebuilt page and record why an index is
-   degraded (merges right after #122, with the re-pin); a session gets past a small browser message by itself (parked for
-   Claude in chat's read, because it presses buttons). Their state is in the lab's `docs/STATUS.md`.
+4. **The lab, two PRs of its own, both merged:** the checker, recorder and CI copy know the rebuilt page and record why an
+   index is degraded (lab #101, with the re-pin); a session waits for a download before it closes a browser and gets past a
+   small browser message by itself (lab #102, merged 2027-01-01 after Claude in chat's read). Their state is in the lab's
+   `docs/STATUS.md`.
 
 ## Not verified
 - **On the rebuilt page, live:** loading older turns, far jumps, the gallery, an uploaded picture's markup, a stopped answer's
