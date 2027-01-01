@@ -21,6 +21,7 @@ const take = (k) => { const i = argv.indexOf(k); if (i === -1) return false; arg
 const name = take('--history') ? 'check-gemini-history.js' : take('--gaps') ? 'check-feature-gaps.js' : 'check-gemini-index.js';
 const file = path.join(__dirname, name);
 let src = fs.readFileSync(file, 'utf8');
+const one = (s, a, b) => { if (s.split(a).length !== 2) { console.log('INVALID: the wrapped probe changed: ' + a); process.exit(1); } return s.replace(a, () => b); };
 function swap(from, to, must) {
     const n = src.split(from).length - 1;
     if (must && !n) { console.log('INVALID: ' + name + ' no longer holds ' + from); process.exit(1); }
@@ -44,7 +45,6 @@ swap('.response-content', '[data-model-response-turn-id]');
 if (name === 'check-gemini-index.js') {
     const at = src.indexOf("fixture(['I13']"), at2 = src.indexOf("fixture(['I13b']"), end = src.indexOf("fixture(['I14']");
     if (at < 0 || at2 < at || end < at2) { console.log('INVALID: I13 / I13b moved'); process.exit(1); }
-    const one = (s, a, b) => { if (s.split(a).length !== 2) { console.log('INVALID: I13 / I13b changed: ' + a); process.exit(1); } return s.replace(a, () => b); };
     let i13 = src.slice(at, at2), i13b = src.slice(at2, end);
     i13 = one(i13, 'await loadPages(h);', "await loadPages(h); await h.page.evaluate(\"window.__mockGemini.userScroll('top')\"); await sleep(9500);");
     i13b = one(i13b, 'reads "Q#6" at once (as v12.18)', 'reads "Q#\u2026" (the rebuilt page: the start is not proven yet), never "Q#?"');
@@ -199,6 +199,18 @@ if (name === 'check-gemini-index.js') {
                     mid.count === '10' && u0 === null && v.count === '32' && u === null, 'mid=' + fmt(mid) + ' bound=' + u0 + ' then ' + fmt(v) + ' bound=' + u);
             await h.close();
         }),
+        fixture(['N12'], async (r) => {
+            const url = 'https://gemini.google.com/app/' + C6, Q3 = 'A question of its own, about Hill spheres?';
+            const store = { 'acn-bookmarks-v1': JSON.stringify({ [url]: { bookmarks: [oldMark('bm_3', Q3, 2)] } }) };
+            const h = await open(r, ['N12'], C6, { qText: { 3: Q3 } }, { store });
+            if (!h) return;
+            await h.openNav();
+            const v = await h.waitReady(6, 8000);
+            await sleep(2000);
+            const u = await boundTo(h, url);
+            r.check('N12', 'new', 'an old positional bookmark the index proves is bound to its own question', v.count === '6' && u === turnId(C6, 3), fmt(v) + ' bound=' + u + ' turn 3=' + turnId(C6, 3));
+            await h.close();
+        }),
         fixture(['N9'], async (r) => {
             const h = await open(r, ['N9'], C32, { noAnswer: { 30: true }, rpc: { omit: { 30: true } } });
             if (!h) return;
@@ -226,7 +238,7 @@ if (name === 'check-gemini-index.js') {
     src = src.slice(0, at) + i13 + i13b + src.slice(end);
     const at14 = src.lastIndexOf('\n', src.indexOf("await seq(fixture(['I14']")) + 1;
     src = src.slice(0, at14) + own + src.slice(at14);
-    src = one(src, "'I13', 'I13b', 'I14',", "'I13', 'I13b', 'N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9', 'N10', 'N11', 'I14',");
+    src = one(src, "'I13', 'I13b', 'I14',", "'I13', 'I13b', 'N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9', 'N10', 'N11', 'N12', 'I14',");
     src = one(src, `document.querySelectorAll('img[data-test-id="uploaded-img"]'), function (i) { return i.getAttribute('src'); }`,
               `document.querySelectorAll('[data-mock-turn] img'), function (i) { return i.getAttribute('src'); }`);
     // A jump's page cap there is the chat's turns + 2 (the page size is unmeasured).
@@ -265,6 +277,12 @@ if (name === 'check-feature-gaps.js') {
     const at = src.indexOf('async function gmLoadPages(pg) {'), w = 'await pg.waitForTimeout(600);\n    }', e = src.indexOf(w, at);
     if (at < 0 || e < at) { console.log('INVALID: gmLoadPages changed'); process.exit(1); }
     src = src.slice(0, e) + TOP('pg') + src.slice(e);
+    // There an old positional record binds through the index alone (N12), and these run without one.
+    src = one(src, 'binds to its turn only on proof ("Q#5"); one that does not prove reads "Q#?"', 'is never bound by the page alone: both read "Q#?"');
+    src = one(src, "proof.msgUuid === gmTurnIdNode(5) && !wrong.msgUuid", "!proof.msgUuid && !wrong.msgUuid");
+    src = one(src, "=== 'Q#5|Q#?'", "=== 'Q#?|Q#?'");
+    src = one(src, "and a provable positional record binds then'", "and a positional record is still not bound by the page alone'");
+    src = one(src, "b1.msgUuid === tid(5) && shownLabel === 'Q#5'", "!b1.msgUuid && shownLabel === 'Q#?'");
 }
 console.log('check-gemini-new-page: the rebuilt markup, through ' + name);
 
